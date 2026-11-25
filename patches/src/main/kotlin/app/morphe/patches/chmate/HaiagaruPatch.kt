@@ -3516,7 +3516,24 @@ private fun BytecodePatchContext.patchPostingIpWarning(version: String) {
     owner.methods.remove(submit);owner.methods.add(delegate);owner.methods.add(wrapper);owner.methods.add(bridge)
     patchPostingErrorCallbacks(version)
     patchBackgroundPostingReload(version)
+    patchNativePostTaskTrace(version)
     println("IP posting confirmation: $type -> ${submit.name}; native body preserved")
+}
+
+/** Trace the 226 native reply task because some boards bypass the editor result callback. */
+private fun BytecodePatchContext.patchNativePostTaskTrace(version: String) {
+    if (version != "0.8.10.226 dev") return
+    listOf("Lo/commonNext;", "Lo/commonNext\$read;", "Lo/commonNext\$write;")
+        .forEach { type ->
+            val owner = mutableClassDefBy(type)
+            owner.methods
+                .filter { it.name != "<init>" && it.implementation != null && (it.accessFlags and 8) == 0 }
+                .forEach {
+                    it.addInstructions(0, """
+                        invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePostTaskMethodEntered(Ljava/lang/Object;)V
+                    """.trimIndent())
+                }
+        }
 }
 
 private fun BytecodePatchContext.patchBackgroundPostingReload(version: String) {
@@ -3529,6 +3546,9 @@ private fun BytecodePatchContext.patchBackgroundPostingReload(version: String) {
         it.name == (if (old || middle) "e" else "d") &&
             it.parameterTypes == listOf("Ljava/lang/Object;") && it.returnType == "V"
     }
+    callback.addInstructions(0, """
+        invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePostCallbackEntered(Ljava/lang/Object;)V
+    """.trimIndent())
     val result = callback.implementation!!.instructions.withIndex().single { (_, instruction) ->
         (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/app/Activity;->setResult(I)V"
     }

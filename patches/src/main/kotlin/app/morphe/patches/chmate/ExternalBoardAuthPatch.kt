@@ -7,11 +7,13 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 private const val AUTH = "Lapp/morphe/extension/chmate/ExternalBoardAuth;"
+private const val RELATED_THREADS = "Lapp/morphe/extension/chmate/RelatedThreads;"
 
 internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
     val jar = mutableClassDefBy("Lcom/franmontiel/persistentcookiejar/PersistentCookieJar;")
@@ -109,10 +111,49 @@ internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
         }
         if(matches.isNotEmpty()) {
             val owner=mutableClassDefBy(cls)
+            val postingErrorMethods=matches.map{it.first}.filter{method->
+                method.implementation?.instructions?.any{instruction->
+                    val ref=(instruction as? ReferenceInstruction)?.reference as? MethodReference
+                    ref?.name=="setMessage"&&ref.definingClass.contains("AlertDialog")&&ref.definingClass.endsWith("\$Builder;")
+                }==true
+            }.toSet()
+            postingErrorMethods.forEach{method->
+                val target=owner.methods.single{it.name==method.name&&it.parameterTypes==method.parameterTypes&&it.returnType==method.returnType}
+                val instructions=target.implementation!!.instructions.toList()
+                val showSites=instructions.indices.filter{index->
+                    val ref=(instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
+                    ref!=null&&ref.definingClass.endsWith("\$Builder;")&&ref.name=="show"&&ref.parameterTypes.isEmpty()
+                        &&ref.returnType.endsWith("AlertDialog;")&&instructions.getOrNull(index+1)?.opcode?.name=="MOVE_RESULT_OBJECT"
+                }
+                showSites.asReversed().forEach{index->
+                    val result=(instructions[index+1] as OneRegisterInstruction).registerA
+                    target.addInstructions(index+2,"invoke-static/range {v$result .. v$result}, $RELATED_THREADS->onPostingErrorDialogShown(Landroid/app/Dialog;)V")
+                }
+            }
             matches.groupBy{it.first}.forEach { (method,sites) ->
                 val target=owner.methods.single{it.name==method.name && it.parameterTypes==method.parameterTypes && it.returnType==method.returnType}
                 sites.sortedByDescending{it.second}.forEach { (_,index,register)->
-                    target.addInstructions(index,"invoke-static/range {v$register .. v$register}, $AUTH->observe(Ljava/lang/CharSequence;)V")
+                    val instruction=target.implementation!!.instructions[index]
+                    val reference=(instruction as? ReferenceInstruction)?.reference as? MethodReference
+                    val stopperObserver=version=="0.8.10.226 dev"&&reference!=null&&reference.name=="setMessage"
+                        &&reference.parameterTypes.map(CharSequence::toString)==listOf("Ljava/lang/CharSequence;")
+                        &&reference.definingClass.contains("AlertDialog")
+                    val hooks=buildString {
+                        if(stopperObserver){
+                            val receiver=when(instruction){
+                                is FiveRegisterInstruction->instruction.registerC
+                                is RegisterRangeInstruction->instruction.startRegister
+                                else->error("Unknown AlertDialog.setMessage invocation")
+                            }
+                            if(instruction is FiveRegisterInstruction)
+                                append("invoke-static {v$receiver, v$register}, $RELATED_THREADS->preparePostingErrorDialog(Ljava/lang/Object;Ljava/lang/CharSequence;)Ljava/lang/CharSequence;\n")
+                            else
+                                append("invoke-static/range {v$receiver .. v$register}, $RELATED_THREADS->preparePostingErrorDialog(Ljava/lang/Object;Ljava/lang/CharSequence;)Ljava/lang/CharSequence;\n")
+                            append("move-result-object v$register\n")
+                        }
+                        append("invoke-static/range {v$register .. v$register}, $AUTH->observe(Ljava/lang/CharSequence;)V")
+                    }
+                    target.addInstructions(index,hooks)
                     observed++
                 }
             }
@@ -131,7 +172,12 @@ internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
                 ref?.definingClass == "Landroid/widget/TextView;" && ref.name == "setText"
             } == true
     }
-    inlineError.addInstructions(0,"invoke-static/range {p0 .. p1}, $AUTH->postingError(Ljava/lang/Object;Ljava/lang/CharSequence;)V")
+    inlineError.addInstructions(0,buildString {
+        if(version=="0.8.10.226 dev")append("""
+            invoke-static/range {p0 .. p1}, $RELATED_THREADS->onPostingError(Ljava/lang/Object;Ljava/lang/CharSequence;)V
+        """.trimIndent()+"\n")
+        append("invoke-static/range {p0 .. p1}, $AUTH->postingError(Ljava/lang/Object;Ljava/lang/CharSequence;)V")
+    })
     val pause = editor.methods.single { it.name=="onPause" && it.parameterTypes.isEmpty() }
     val saveDraft = pause.implementation!!.instructions.mapNotNull {
         (it as? ReferenceInstruction)?.reference as? MethodReference

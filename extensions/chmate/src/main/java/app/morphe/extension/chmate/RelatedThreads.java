@@ -3,39 +3,813 @@ package app.morphe.extension.chmate;
 import android.app.*;
 import android.content.*;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Html;
+import java.lang.ref.WeakReference;
+import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.*;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.Charset;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.regex.*;
+import org.json.*;
 
-/** Supplements only an explicitly opened native next-thread search. No polling or posting. */
+/** Detects thread-end conditions and finds related next-thread candidates. */
 public final class RelatedThreads {
     public static final String KEY="relatedNextThreadSearch";
+    public static final String AUTO_ENABLED_KEY="autoNextThreadEnabled";
+    public static final String AUTO_SEARCH_DAT_THREADS_KEY="autoSearchDatDroppedThreads";
+    public static final String AUTO_LIMIT_SIGNAL_KEY="autoNextThreadLimitSignal";
+    public static final String AUTO_STOPPER_SIGNAL_KEY="autoNextThreadStopperSignal";
+    public static final String REPEAT_KEY="repeatNextThreadSearch";
+    public static final String AUTO_MOVE_KEY="autoMoveToNextThreadCandidate";
+    private static final String EXTRA_NATIVE_FALLBACK="haiagaru.nativeNextThreadFallback";
     private static final String PREFS="io.github.areteruhiro.chmate.haiagaru.ui-config";
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private static final Map<Object,Boolean> OPEN=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Handler MAIN=new Handler(Looper.getMainLooper());
+    private static final List<WeakReference<Object>> RESPONSE_FRAGMENTS=Collections.synchronizedList(new ArrayList<>());
+    private static final Map<Object,BottomMonitor> BOTTOM_MONITORS=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Set<String> handled=Collections.synchronizedSet(new LinkedHashSet<>());
+    private static final Set<String> eligible=Collections.synchronizedSet(new LinkedHashSet<>());
+    private static final Set<String> automaticSearches=Collections.synchronizedSet(new HashSet<>());
+    private static final Set<String> automaticDialogs=Collections.synchronizedSet(new HashSet<>());
+    private static final Set<String> DAT_DROPPED_THREADS=Collections.synchronizedSet(new HashSet<>());
+    private static final Map<String,Long> lastRefreshSearch=Collections.synchronizedMap(new HashMap<>());
+    private static final Map<String,Integer> SHITARABA_LIMITS=Collections.synchronizedMap(new HashMap<>());
+    private static final Map<String,Long> SHITARABA_LIMIT_TIMES=Collections.synchronizedMap(new HashMap<>());
+    private static final Set<String> SHITARABA_LIMIT_FETCHING=Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object,WeakReference<Object>> PENDING_POSTING_ERRORS=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity,String> POSTING_TARGETS=Collections.synchronizedMap(new WeakHashMap<>());
     private RelatedThreads(){}
+    public static void bindPostingTarget(Object owner,String target){
+        Activity activity=Haiagaru.toolbarActivity(owner);
+        if(activity==null||target==null)return;
+        try{if(RelatedThreadRules.source(target)!=null)POSTING_TARGETS.put(activity,target);}
+        catch(RuntimeException ignored){}
+    }
     public static void addSettings(android.widget.LinearLayout root,Activity a){
-        android.widget.Switch s=new android.widget.Switch(a);s.setText("エッヂの次スレ検索に関連スレ候補も表示");
-        s.setChecked(a.getSharedPreferences(PREFS,0).getBoolean(KEY,false));root.addView(s);
-        s.setOnCheckedChangeListener((v,on)->a.getSharedPreferences(PREFS,0).edit().putBoolean(KEY,on).apply());
+        SharedPreferences preferences=a.getSharedPreferences(PREFS,0);
+        android.widget.LinearLayout options=SettingsSection.add(root,"次スレ自動移動","5ch、BBSPink、エッヂ、したらば掲示板の次スレ自動検索と移動を設定します。",true);
+        android.widget.Switch engine=new android.widget.Switch(a);engine.setText("次スレ自動移動を使う");
+        engine.setChecked(preferences.getBoolean(AUTO_ENABLED_KEY,false));options.addView(engine);
+        addSettingDescription(options,a,"OFFにすると、下の設定はすべて無効になり、自動検索・自動移動を行いません。");
+        android.widget.LinearLayout children=new android.widget.LinearLayout(a);children.setOrientation(android.widget.LinearLayout.VERTICAL);
+        options.addView(children,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        List<android.widget.Switch> childSwitches=new ArrayList<>();List<TextView> childDescriptions=new ArrayList<>();
+        android.widget.Switch limit=new android.widget.Switch(a);limit.setText("上限レス数");limit.setChecked(preferences.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true));children.addView(limit);childSwitches.add(limit);
+        childDescriptions.add(addSettingDescription(children,a,"板に設定された最大レス数に達したことを検知して自動検索します。"));
+        android.widget.Switch stopper=new android.widget.Switch(a);stopper.setText("スレスト");stopper.setChecked(preferences.getBoolean(AUTO_STOPPER_SIGNAL_KEY,true));children.addView(stopper);childSwitches.add(stopper);
+        childDescriptions.add(addSettingDescription(children,a,"書き込み時のスレッドストッパーによる拒否を検知して自動検索します。"));
+        android.widget.Switch repeat=new android.widget.Switch(a);repeat.setText("毎回次スレを検知する");repeat.setChecked(preferences.getBoolean(REPEAT_KEY,false));children.addView(repeat);childSwitches.add(repeat);
+        childDescriptions.add(addSettingDescription(children,a,"OFFでは同じスレで一度だけ検索します。ONでは更新などで終了条件を検知するたびに検索します。"));
+        android.widget.Switch autoMove=new android.widget.Switch(a);autoMove.setText("次スレ候補へ自動移動する");autoMove.setChecked(preferences.getBoolean(AUTO_MOVE_KEY,true));children.addView(autoMove);childSwitches.add(autoMove);
+        childDescriptions.add(addSettingDescription(children,a,"ONでは候補を表示して10秒後に最有力候補へ移動します。候補を選ぶと即時移動します。"));
+        android.widget.Switch datThreads=new android.widget.Switch(a);datThreads.setText("DAT落ち");datThreads.setChecked(preferences.getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true));children.addView(datThreads);childSwitches.add(datThreads);
+        childDescriptions.add(addSettingDescription(children,a,"ONではDAT落ちしたスレも自動検索の対象にします。OFFではDAT落ちスレの自動検索・自動移動を行いません。"));
+        limit.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_LIMIT_SIGNAL_KEY,on).apply());
+        stopper.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_STOPPER_SIGNAL_KEY,on).apply());
+        repeat.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(REPEAT_KEY,on).apply());
+        autoMove.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_MOVE_KEY,on).apply());
+        datThreads.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_SEARCH_DAT_THREADS_KEY,on).apply());
+        engine.setOnCheckedChangeListener((v,on)->{
+            preferences.edit().putBoolean(AUTO_ENABLED_KEY,on).apply();eligible.clear();handled.clear();
+            setAutoSettingsEnabled(on,children,childSwitches,childDescriptions);
+        });
+        setAutoSettingsEnabled(engine.isChecked(),children,childSwitches,childDescriptions);
+
+        android.widget.Switch related=new android.widget.Switch(a);related.setText("エッヂの次スレ検索に関連スレ候補も表示");
+        related.setChecked(preferences.getBoolean(KEY,false));root.addView(related);
+        related.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(KEY,on).apply());
         TextView note=new TextView(a);note.setText("次スレ検索を開くと、同じ板・7日以内に作成された新しいスレから、共通語を含む候補も探します。板一覧から元スレが消えている場合は「関連・次スレ候補」と表示します。候補は推測で、自動移動しません。");note.setTextSize(13);root.addView(note);
+    }
+    private static TextView addSettingDescription(android.widget.LinearLayout parent,Activity activity,String text){
+        TextView note=new TextView(activity);note.setText(text);note.setTextSize(13);
+        int horizontal=(int)(16*activity.getResources().getDisplayMetrics().density);
+        note.setPadding(horizontal,0,horizontal,(int)(8*activity.getResources().getDisplayMetrics().density));
+        parent.addView(note,new android.widget.LinearLayout.LayoutParams(-1,-2));return note;
+    }
+    private static void setAutoSettingsEnabled(boolean enabled,android.widget.LinearLayout container,List<android.widget.Switch> switches,List<TextView> descriptions){
+        container.setEnabled(enabled);
+        for(android.widget.Switch setting:switches){
+            setting.setEnabled(enabled);setting.setClickable(enabled);setting.setFocusable(enabled);
+            setting.setFocusableInTouchMode(enabled);setting.setAlpha(enabled?1f:.45f);
+        }
+        for(TextView description:descriptions){description.setEnabled(enabled);description.setAlpha(enabled?1f:.45f);}
     }
     public static void onSearch(Object fragment){
         Activity a=Haiagaru.toolbarActivity(fragment);
-        if(a==null||a.isFinishing()||!a.getSharedPreferences(PREFS,0).getBoolean(KEY,false)||OPEN.containsKey(fragment))return;
+        if(a==null||a.isFinishing()||OPEN.containsKey(fragment))return;
         try {
             Bundle args=(Bundle)fragment.getClass().getMethod("getArguments").invoke(fragment);
+            if(args!=null&&args.getBoolean(EXTRA_NATIVE_FALLBACK,false))return;
+            if(!a.getSharedPreferences(PREFS,0).getBoolean(KEY,false))return;
             if(args==null||args.getInt("actMode",0)!=1)return;
             String url=args.getString("relUrl"),title=args.getString(Intent.EXTRA_SUBJECT);
             RelatedThreadRules.Source source=RelatedThreadRules.source(url);
-            if(source==null||title==null||title.trim().isEmpty())return;
+            if(source==null||!"https://bbs.eddibb.cc".equals(source.origin)||title==null||title.trim().isEmpty())return;
             OPEN.put(fragment,true);
             IO.execute(()->load(a,fragment,source,title));
         } catch(Exception e){android.util.Log.w("Haiagaru","Related search arguments unavailable",e);}
+    }
+    /** Register the 226 response pane and watch its native end marker. */
+    public static void trackResponseFragment(Object fragment){
+        if(fragment==null)return;
+        try{
+            View root=(View)fragment.getClass().getMethod("getView").invoke(fragment);
+            if(root==null)return;
+            root.post(()->trackResponseFragmentNow(fragment,root));
+        }catch(Exception error){android.util.Log.w("Haiagaru","226 thread-end monitor scheduling unavailable",error);}
+    }
+    private static void trackResponseFragmentNow(Object fragment,View root){
+        synchronized(RESPONSE_FRAGMENTS){
+            RESPONSE_FRAGMENTS.removeIf(ref->ref.get()==null||ref.get()==fragment);
+            RESPONSE_FRAGMENTS.add(new WeakReference<>(fragment));
+            while(RESPONSE_FRAGMENTS.size()>32)RESPONSE_FRAGMENTS.remove(0);
+        }
+        try{
+            RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
+            Activity activity=Haiagaru.toolbarActivity(fragment);
+            boolean watchLimit=activity!=null
+                    &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
+                    &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true);
+            if(watchLimit&&source!=null&&source.shitaraba)ensureShitarabaLimit(source,fragment);
+            View list=FilterPosition.findListForBinding(root);
+            if(list==null){removeBottomMonitor(fragment);return;}
+            if(!watchLimit){removeBottomMonitor(fragment);return;}
+            synchronized(BOTTOM_MONITORS){
+                BottomMonitor old=BOTTOM_MONITORS.get(fragment);
+                if(old!=null&&old.list==list&&!old.closed)old.schedule();
+                else{
+                    if(old!=null)old.close();
+                    BottomMonitor monitor=new BottomMonitor(fragment,list);
+                    BOTTOM_MONITORS.put(fragment,monitor);
+                    monitor.install();
+                }
+            }
+            MAIN.postDelayed(()->{
+                try{
+                    RelatedThreadRules.Source currentSource=RelatedThreadRules.source(responseUrl(fragment));
+                    if(currentSource!=null&&eligible.contains(currentSource.board+"/"+currentSource.id))searchWhenVisible(fragment,12);
+                }catch(Exception ignored){}
+            },250);
+        }catch(Exception error){android.util.Log.w("Haiagaru","226 thread-end monitor unavailable",error);}
+    }
+    public static void resumeResponseFragment(Object fragment){
+        if(fragment==null)return;
+        Activity activity=Haiagaru.toolbarActivity(fragment);
+        boolean watchLimit=activity!=null
+                &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
+                &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true);
+        if(!watchLimit){removeBottomMonitor(fragment);return;}
+        synchronized(BOTTOM_MONITORS){
+            BottomMonitor monitor=BOTTOM_MONITORS.get(fragment);
+            if(monitor!=null&&monitor.endDetected)return;
+            if(monitor!=null&&!monitor.closed){monitor.schedule();return;}
+        }
+        trackResponseFragment(fragment);
+    }
+    private static void removeBottomMonitor(Object fragment){
+        synchronized(BOTTOM_MONITORS){
+            BottomMonitor monitor=BOTTOM_MONITORS.remove(fragment);
+            if(monitor!=null)monitor.close();
+        }
+    }
+    private static final class BottomMonitor implements ViewTreeObserver.OnGlobalLayoutListener,View.OnAttachStateChangeListener{
+        final WeakReference<Object> fragment;
+        final View list;
+        boolean closed;
+        boolean endDetected;
+        final Runnable check=this::checkAtBottom;
+        BottomMonitor(Object fragment,View list){this.fragment=new WeakReference<>(fragment);this.list=list;}
+        void install(){
+            ViewTreeObserver observer=list.getViewTreeObserver();
+            if(observer.isAlive())observer.addOnGlobalLayoutListener(this);
+            list.addOnAttachStateChangeListener(this);schedule();
+        }
+        void schedule(){if(closed)return;MAIN.removeCallbacks(check);MAIN.postDelayed(check,250);}
+        @Override public void onGlobalLayout(){schedule();}
+        void checkAtBottom(){
+            if(closed||!list.isShown())return;
+            Object owner=fragment.get();if(owner==null)return;
+            try{
+                Activity activity=Haiagaru.toolbarActivity(owner);
+                if(activity==null||activity.isFinishing()||activity.isDestroyed()
+                        ||!(Boolean)owner.getClass().getMethod("isResumed").invoke(owner)
+                        ||!(Boolean)owner.getClass().getMethod("isVisible").invoke(owner))return;
+                Object adapter=call(list,"getAdapter",new Class<?>[0]);if(adapter==null)return;
+                boolean legacy=list instanceof android.widget.ListView;
+                int count=((Number)call(adapter,legacy?"getCount":"getItemCount",new Class<?>[0])).intValue();
+                java.lang.reflect.Method item=legacy?adapter.getClass().getMethod("getItem",int.class):findResponseItem(adapter);
+                item.setAccessible(true);
+                RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(owner));
+                for(int i=count-1;i>=Math.max(0,count-16);i--){
+                    Object response=responseModel(item.invoke(adapter,i));
+                    if(response==null)continue;
+                    Object id=ResponseArchiveEntry.field(response,"j");
+                    Object number=ResponseArchiveEntry.field(response,"l");
+                    boolean overflow=isThreadLimitReached(source,id,number);
+                    if(overflow){
+                        endDetected=true;
+                        close();
+                        boolean ready=recordEndSignal(owner,AUTO_LIMIT_SIGNAL_KEY);
+                        String detected=source!=null&&source.shitaraba
+                                ?"したらば上限到達（上限="+SHITARABA_LIMITS.getOrDefault(source.board,0)+", レス="+number+"）"
+                                :"1000レス到達（ID="+id+", レス="+number+"）";
+                        toastTest(activity,detected+(ready?"・次スレ検索開始":"・検索停止: "+endSignalBlockReason(activity,owner,AUTO_LIMIT_SIGNAL_KEY,source)));
+                        if(ready)searchFromFragment(owner,true);
+                    }
+                    return;
+                }
+            }catch(Exception error){android.util.Log.w("Haiagaru","226 thread-end check unavailable",error);}
+        }
+        @Override public void onViewAttachedToWindow(View view){schedule();}
+        @Override public void onViewDetachedFromWindow(View view){close();}
+        void close(){
+            if(closed)return;closed=true;MAIN.removeCallbacks(check);
+            ViewTreeObserver observer=list.getViewTreeObserver();
+            if(observer.isAlive())observer.removeOnGlobalLayoutListener(this);
+            list.removeOnAttachStateChangeListener(this);
+        }
+    }
+    private static Object call(Object target,String name,Class<?>[] parameterTypes,Object... arguments)throws Exception{
+        java.lang.reflect.Method method=target.getClass().getMethod(name,parameterTypes);
+        method.setAccessible(true);
+        return method.invoke(target,arguments);
+    }
+    private static boolean recordEndSignal(Object fragment,String signalKey){
+        try{
+            Activity activity=Haiagaru.toolbarActivity(fragment);
+            if(activity==null||!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
+                    ||!activity.getSharedPreferences(PREFS,0).getBoolean(signalKey,true))return false;
+            RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
+            if(source==null)return false;
+            String key=source.board+"/"+source.id;
+            if(isDatDroppedThread(fragment,key)
+                    &&!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true))return false;
+            // Any single confirmed end signal is sufficient on every supported board.
+            eligible.add(key);return true;
+        }catch(Exception error){android.util.Log.w("Haiagaru","Thread-end signal context unavailable",error);return false;}
+    }
+    private static String endSignalBlockReason(Activity activity,Object fragment,String signalKey,RelatedThreadRules.Source source){
+        if(activity==null)return "スレ画面を取得できません";
+        android.content.SharedPreferences prefs=activity.getSharedPreferences(PREFS,0);
+        if(!prefs.getBoolean(AUTO_ENABLED_KEY,false))return "次スレ自動移動がOFF";
+        if(!prefs.getBoolean(signalKey,true))return signalKey.equals(AUTO_LIMIT_SIGNAL_KEY)?"上限レス数がOFF":"スレストがOFF";
+        if(source!=null&&isDatDroppedThread(fragment,source.board+"/"+source.id)
+                &&!prefs.getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true))return "DAT落ちがOFF";
+        return "条件を確認してください";
+    }
+    private static boolean isDatDroppedThread(Object fragment,String key){
+        if(key!=null&&DAT_DROPPED_THREADS.contains(key))return true;
+        if(fragment==null)return false;
+        try{
+            java.lang.reflect.Field field=fragment.getClass().getDeclaredField("aa");field.setAccessible(true);
+            Object title=field.get(fragment);
+            if(title!=null&&title.toString().toLowerCase(Locale.ROOT).contains("dat落ち"))return true;
+        }catch(Exception ignored){}
+        return false;
+    }
+    private static java.lang.reflect.Method findResponseItem(Object adapter)throws Exception{
+        for(java.lang.reflect.Method method:adapter.getClass().getDeclaredMethods()){
+            if(method.getParameterTypes().length!=1||method.getParameterTypes()[0]!=int.class
+                    ||method.getReturnType().isPrimitive()||method.getReturnType()==Object.class)continue;
+            String type=method.getReturnType().getName();
+            if(type.equals("o.BouncyCastleSocketAdapterCompanion"))return method;
+            for(Class<?> rowType=method.getReturnType();rowType!=null;rowType=rowType.getSuperclass())
+                for(java.lang.reflect.Field field:rowType.getDeclaredFields())
+                    if(field.getType().getName().equals("o.BouncyCastleSocketAdapterCompanion"))return method;
+        }
+        throw new IllegalStateException("226 response-list item accessor missing");
+    }
+    private static Object responseModel(Object row)throws Exception{
+        if(row==null)return null;
+        if(row.getClass().getName().equals("o.BouncyCastleSocketAdapterCompanion"))return row;
+        for(Class<?> type=row.getClass();type!=null;type=type.getSuperclass()){
+            for(java.lang.reflect.Field field:type.getDeclaredFields()){
+                if(!field.getType().getName().equals("o.BouncyCastleSocketAdapterCompanion"))continue;
+                field.setAccessible(true);return field.get(row);
+            }
+        }
+        return null;
+    }
+    private static boolean isThreadLimitReached(RelatedThreadRules.Source source,Object id,Object number){
+        if(source==null||!(number instanceof Number))return false;
+        int responseNumber=((Number)number).intValue();
+        if(source.shitaraba){
+            Integer limit=SHITARABA_LIMITS.get(source.board);
+            Long fetchedAt=SHITARABA_LIMIT_TIMES.get(source.board);
+            if(fetchedAt==null||System.currentTimeMillis()-fetchedAt>6*60*60*1000L)return false;
+            return limit!=null&&limit>0&&responseNumber>=limit;
+        }
+        return "OVER1000".equals(id)||responseNumber>=1000;
+    }
+    private static void ensureShitarabaLimit(RelatedThreadRules.Source source,Object fragment){
+        if(source==null||!source.shitaraba)return;
+        Long fetchedAt=SHITARABA_LIMIT_TIMES.get(source.board);
+        if(SHITARABA_LIMITS.containsKey(source.board)&&fetchedAt!=null&&System.currentTimeMillis()-fetchedAt<=6*60*60*1000L)return;
+        synchronized(SHITARABA_LIMIT_FETCHING){if(!SHITARABA_LIMIT_FETCHING.add(source.board))return;}
+        WeakReference<Object> owner=new WeakReference<>(fragment);
+        IO.execute(()->{
+            Integer limit=null;
+            try{limit=fetchShitarabaLimit(source);}catch(Exception error){android.util.Log.w("Haiagaru","Shitaraba maximum response setting unavailable",error);}
+            finally{SHITARABA_LIMIT_FETCHING.remove(source.board);}
+            if(limit==null)return;
+            SHITARABA_LIMITS.put(source.board,limit);
+            SHITARABA_LIMIT_TIMES.put(source.board,System.currentTimeMillis());
+            MAIN.post(()->{
+                Object current=owner.get();
+                BottomMonitor monitor=current==null?null:BOTTOM_MONITORS.get(current);
+                if(monitor!=null)monitor.schedule();
+                if(current!=null)markOverflowEligible(current);
+            });
+        });
+    }
+    private static Integer fetchShitarabaLimit(RelatedThreadRules.Source source)throws Exception{
+        String endpoint="https://jbbs.shitaraba.net/bbs/api/setting.cgi/"+source.board+"/";
+        HttpURLConnection connection=(HttpURLConnection)new URL(endpoint).openConnection();
+        connection.setConnectTimeout(10000);connection.setReadTimeout(15000);connection.setInstanceFollowRedirects(true);
+        try{
+            if(connection.getResponseCode()!=200)throw new IOException("HTTP "+connection.getResponseCode());
+            try(InputStream input=connection.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[2048];int count;
+                while((count=input.read(buffer))!=-1){if(output.size()+count>256*1024)throw new IOException("Setting response too large");output.write(buffer,0,count);}
+                String body=new String(output.toByteArray(),Charset.forName("EUC-JP"));
+                Matcher setting=Pattern.compile("(?m)^BBS_THREAD_STOP\\s*=\\s*(\\d+)\\s*$").matcher(body);
+                if(!setting.find())throw new IOException("BBS_THREAD_STOP missing");
+                int limit=Integer.parseInt(setting.group(1));
+                if(limit<1||limit>10000)throw new IOException("Invalid BBS_THREAD_STOP");
+                return limit;
+            }
+        }finally{connection.disconnect();}
+    }
+    private static Object visibleResponse(){
+        synchronized(RESPONSE_FRAGMENTS){
+            for(int i=RESPONSE_FRAGMENTS.size()-1;i>=0;i--){
+                Object fragment=RESPONSE_FRAGMENTS.get(i).get();
+                if(fragment==null){RESPONSE_FRAGMENTS.remove(i);continue;}
+                try{
+                    if((Boolean)fragment.getClass().getMethod("isResumed").invoke(fragment)
+                            &&(Boolean)fragment.getClass().getMethod("isVisible").invoke(fragment)){
+                        View root=(View)fragment.getClass().getMethod("getView").invoke(fragment);
+                        if(root!=null&&root.isShown())return fragment;
+                    }
+                }catch(Exception ignored){}
+            }
+        }
+        return null;
+    }
+    /** Called after ChMate constructs its explicit 226 DAT-drop error row. */
+    public static void onNativeDatDrop(Context context){
+        if(context==null)return;
+        MAIN.post(()->{
+            Object fragment=visibleResponse();
+            if(fragment==null){toastTest(context,"DAT落ち検知: hook到達・表示中スレなし");return;}
+            RelatedThreadRules.Source source=null;
+            try{source=RelatedThreadRules.source(responseUrl(fragment));}catch(Exception ignored){}
+            if(source==null){toastTest(context,"DAT落ち検知: hook到達・スレURL判定不可");return;}
+            DAT_DROPPED_THREADS.add(source.board+"/"+source.id);
+            toastTest(context,"DAT落ち状態を記録: "+(source.origin.contains("eddibb.cc")?"エッヂ":"他板")+"・DAT落ち単独では検索しない");
+        });
+    }
+    /** Observe a native inline post error; Edge's error UI differs from 5ch's stopper text. */
+    public static void onPostingError(Object owner,CharSequence message){
+        if(message==null||message.toString().trim().isEmpty())return;
+        Object fragment=responseForOwner(owner);
+        if(fragment==null){toastTest("書き込みエラー検知: hook到達・表示中スレなし");return;}
+        try{
+            RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
+            if(source==null){toastTest("書き込みエラー検知: hook到達・スレURL判定不可");return;}
+            String normalized=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
+            if(isDatDropMessage(normalized))DAT_DROPPED_THREADS.add(source.board+"/"+source.id);
+            boolean edge="https://bbs.eddibb.cc".equals(source.origin);
+            boolean shitaraba=source.shitaraba;
+            boolean stopperText=(normalized.contains("スレッドストッパー")&&normalized.contains("書き込めません"))
+                    ||isDatDropMessage(normalized);
+            boolean edgeEndText=normalized.contains("書き込めません")||normalized.contains("書き込みできません")
+                    ||normalized.contains("スレッドがありません")||normalized.contains("スレッドはありません")
+                    ||normalized.contains("スレッドストッパー")
+                    ||isDatDropMessage(normalized)
+                    ||(shitaraba&&(normalized.contains("最大レス数")||normalized.contains("最大レス")||normalized.contains("これ以上書き込め")));
+            if(!((edge||shitaraba)?edgeEndText:stopperText)){
+                String sample=message.toString().replaceAll("\\s+"," ").trim();
+                if(sample.length()>36)sample=sample.substring(0,36)+"…";
+                toastTest("書き込みエラー検知: hook到達・終了条件外「"+sample+"」");return;
+            }
+            String signalKey=postingErrorSignal(normalized);
+            if(signalKey==null){toastTest("書き込みエラー検知: hook到達・終了条件外");return;}
+            boolean ready=recordEndSignal(fragment,signalKey);
+            // This hook runs while ChMate is still handling the failed post. Do not
+            // open the search UI here; the dialog-dismiss hook starts it after the
+            // user closes the error and the editor has returned to the reader.
+            toastTest("書き込みエラー検知: "+(signalKey.equals(AUTO_LIMIT_SIGNAL_KEY)?"上限レス数":"スレッドストッパー")
+                    +(ready?"・エラー画面を閉じた後に検索":"・設定OFFまたはDAT落ち対象外"));
+        }catch(Exception error){android.util.Log.w("Haiagaru","Post-error next-thread context unavailable",error);toastTest("書き込みエラー検知: hook到達・スレ判定失敗");}
+    }
+    private static Object responseForOwner(Object owner){
+        Activity activity=Haiagaru.toolbarActivity(owner);
+        if(activity==null)return visibleResponse();
+        Object bound=responseForTarget(POSTING_TARGETS.get(activity));
+        if(bound!=null)return bound;
+        synchronized(RESPONSE_FRAGMENTS){
+            for(int i=RESPONSE_FRAGMENTS.size()-1;i>=0;i--){
+                Object fragment=RESPONSE_FRAGMENTS.get(i).get();
+                if(fragment==null){RESPONSE_FRAGMENTS.remove(i);continue;}
+                try{if(Haiagaru.toolbarActivity(fragment)==activity)return fragment;}catch(Exception ignored){}
+            }
+        }
+        return visibleResponse();
+    }
+    private static Object responseForTarget(String target){
+        RelatedThreadRules.Source expected=RelatedThreadRules.source(target);
+        if(expected==null)return null;
+        synchronized(RESPONSE_FRAGMENTS){
+            for(int i=RESPONSE_FRAGMENTS.size()-1;i>=0;i--){
+                Object fragment=RESPONSE_FRAGMENTS.get(i).get();
+                if(fragment==null){RESPONSE_FRAGMENTS.remove(i);continue;}
+                try{
+                    RelatedThreadRules.Source current=RelatedThreadRules.source(responseUrl(fragment));
+                    if(current!=null&&current.id==expected.id&&current.board.equals(expected.board))return fragment;
+                }catch(Exception ignored){}
+            }
+        }
+        return null;
+    }
+    private static void toastTest(Context context,String message){
+        if(context==null)return;
+        MAIN.post(()->Toast.makeText(context.getApplicationContext(),"テスト通知: "+message,Toast.LENGTH_LONG).show());
+    }
+    private static void toastTest(String message){
+        synchronized(RESPONSE_FRAGMENTS){
+            for(int i=RESPONSE_FRAGMENTS.size()-1;i>=0;i--){
+                Object fragment=RESPONSE_FRAGMENTS.get(i).get();
+                if(fragment==null)continue;
+                Activity activity=Haiagaru.toolbarActivity(fragment);
+                if(activity!=null&&!activity.isFinishing()&&!activity.isDestroyed()){
+                    toastTest(activity,message);return;
+                }
+            }
+        }
+    }
+    /** A native thread-stopper rejection is another reliable indication that the thread ended. */
+    public static void onThreadStopperMessage(CharSequence message){
+        if(message==null)return;
+        String text=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
+        if(!text.contains("スレッドストッパー")||!text.contains("書き込めません"))return;
+        Object fragment=responseForPostingError(message);if(fragment==null){toastTest("書き込みエラー検知: ストッパー文言あり・対象スレなし");return;}
+        try{
+            boolean ready=recordEndSignal(fragment,AUTO_STOPPER_SIGNAL_KEY);
+            toastTest("書き込みエラー検知: ストッパー文言あり"+(ready?"・次スレ検索開始":"・追加条件待ち"));
+            if(ready)searchWhenVisible(fragment,12);
+        }catch(Exception error){android.util.Log.w("Haiagaru","Thread-stopper next-thread context unavailable",error);}
+    }
+    /** Remove server-side clipboard JavaScript from native error text and search after dismissal. */
+    public static CharSequence preparePostingErrorDialog(Object dialog,CharSequence message){
+        if(message==null)return null;
+        CharSequence cleaned=removeInquiryCopyScript(message);
+        String text=java.text.Normalizer.normalize(cleaned.toString(),java.text.Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT).replaceAll("\\s+","");
+        Object fragment=responseForPostingError(dialog,message);
+        if(isDatDropMessage(text)){
+            markDatDropped(fragment);
+        }
+        String signalKey=postingErrorSignal(text);
+        if(signalKey==null)return cleaned;
+        if(fragment==null||!recordEndSignal(fragment,signalKey))return cleaned;
+        if(dialog!=null){Object owner=dialogActivity(dialog);PENDING_POSTING_ERRORS.put(owner==null?dialog:owner,new WeakReference<>(fragment));}
+        toastTest("スレ終了エラーを検知: エラー画面を閉じた後に検索");
+        return cleaned;
+    }
+    /** Attach to the real AlertDialog returned by AlertDialog.Builder.show(). */
+    public static void onPostingErrorDialogShown(Dialog dialog){
+        if(dialog==null)return;
+        Activity activity=dialogActivity(dialog);
+        WeakReference<Object> response=activity==null?null:PENDING_POSTING_ERRORS.remove(activity);
+        // The text hook receives the Builder, while show() returns the Dialog.
+        if(response==null)return;
+        try{
+            final boolean[] cancelSelected={false};
+            if(dialog instanceof AlertDialog){
+                Button cancel=((AlertDialog)dialog).getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
+                if(cancel!=null)cancel.setOnTouchListener((view,event)->{
+                    if(event.getAction()==android.view.MotionEvent.ACTION_UP&&isCancelAction(cancel.getText()))cancelSelected[0]=true;
+                    return false;
+                });
+            }
+            dialog.setOnCancelListener(ignored->cancelSelected[0]=true);
+            dialog.setOnDismissListener(dismissed->MAIN.postDelayed(()->{
+                if(!cancelSelected[0])return;
+                finishPostingEditor(dialog);
+                MAIN.postDelayed(()->{Object current=response.get();if(current!=null)searchWhenVisible(current,20);},400);
+            },250));
+            toastTest("スレストエラー画面の閉じる操作を待機中");
+        }catch(Exception error){android.util.Log.w("Haiagaru","Could not observe posting-error dialog",error);}
+    }
+    private static boolean isCancelAction(CharSequence label){
+        if(label==null)return false;
+        String text=java.text.Normalizer.normalize(label.toString(),java.text.Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT).replaceAll("\\s+","");
+        return text.contains("キャンセル")||text.equals("閉じる")||text.equals("cancel")||text.equals("close");
+    }
+    private static String postingErrorSignal(String normalizedText){
+        if(normalizedText==null)return null;
+        String text=normalizedText.toLowerCase(Locale.ROOT);
+        if(isDatDropMessage(text))return AUTO_STOPPER_SIGNAL_KEY;
+        if(text.contains("スレッドストッパー")&&text.contains("書き込めません"))return AUTO_STOPPER_SIGNAL_KEY;
+        if(text.contains("最大レス数")||text.contains("最大レス")||text.contains("これ以上書き込め")
+                ||text.contains("上限に達")||text.contains("1000を超えて") )return AUTO_LIMIT_SIGNAL_KEY;
+        // Edge/したらば can report a terminal post rejection without a 5ch stopper message.
+        if(text.contains("書き込めません")||text.contains("書き込みできません"))return AUTO_STOPPER_SIGNAL_KEY;
+        return null;
+    }
+    private static boolean isDatDropMessage(String normalizedText){
+        if(normalizedText==null)return false;
+        String text=normalizedText.toLowerCase(Locale.ROOT);
+        return text.contains("datに書けませんでした")||(text.contains("レスしようとしたら")&&text.contains("dat落ち"))
+                ||text.contains("該当するスレッドがありません");
+    }
+    private static void markDatDropped(Object fragment){
+        if(fragment==null)return;
+        try{
+            RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
+            if(source!=null)DAT_DROPPED_THREADS.add(source.board+"/"+source.id);
+        }catch(Exception ignored){}
+    }
+    private static CharSequence removeInquiryCopyScript(CharSequence message){
+        String text=message.toString();
+        int function=text.indexOf("function copyingID(");
+        if(function<0)return message;
+        int error=text.indexOf("ERROR:",function);
+        if(error<0)return message;
+        int start=text.lastIndexOf("ERROR!!",function);
+        if(start<0||function-start>24)start=function;
+        android.text.SpannableStringBuilder cleaned=new android.text.SpannableStringBuilder(message);
+        cleaned.delete(start,error);
+        return cleaned;
+    }
+    private static Object responseForPostingError(CharSequence message){
+        return responseForPostingError(null,message);
+    }
+    private static Object responseForPostingError(Object owner,CharSequence message){
+        Activity activity=dialogActivity(owner);
+        Object bound=activity==null?null:responseForTarget(POSTING_TARGETS.get(activity));
+        if(bound!=null)return bound;
+        Object visible=visibleResponse();if(visible!=null)return visible;
+        if(message==null)return null;
+        String text=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        synchronized(RESPONSE_FRAGMENTS){
+            for(int i=RESPONSE_FRAGMENTS.size()-1;i>=0;i--){
+                Object fragment=RESPONSE_FRAGMENTS.get(i).get();if(fragment==null){RESPONSE_FRAGMENTS.remove(i);continue;}
+                try{
+                    RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
+                    if(source!=null&&text.contains("/"+source.board.toLowerCase(Locale.ROOT)+"/"+source.id))return fragment;
+                }catch(Exception ignored){}
+            }
+        }
+        return null;
+    }
+    private static Activity dialogActivity(Object dialog){
+        if(dialog==null)return null;
+        try{
+            Object context=dialog.getClass().getMethod("getContext").invoke(dialog);
+            while(context instanceof android.content.ContextWrapper){
+                if(context instanceof Activity)return (Activity)context;
+                context=((android.content.ContextWrapper)context).getBaseContext();
+            }
+            if(context instanceof Activity)return (Activity)context;
+        }catch(Exception error){android.util.Log.w("Haiagaru","Posting dialog context unavailable",error);}
+        return null;
+    }
+    private static void closePostingEditor(Object dialog){
+        Activity activity=dialogActivity(dialog);
+        if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
+        try{activity.onBackPressed();}catch(Exception error){android.util.Log.w("Haiagaru","Could not close posting editor after end error",error);}
+    }
+    private static void finishPostingEditor(Object dialog){
+        Activity activity=dialogActivity(dialog);
+        if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
+        try{activity.finish();}catch(Exception error){android.util.Log.w("Haiagaru","Could not finish posting editor after end error",error);}
+    }
+    private static void searchWhenVisible(Object fragment,int retries){
+        if(fragment==null)return;
+        try{
+            if((Boolean)fragment.getClass().getMethod("isResumed").invoke(fragment)
+                    &&(Boolean)fragment.getClass().getMethod("isVisible").invoke(fragment)){
+                View root=(View)fragment.getClass().getMethod("getView").invoke(fragment);
+                if(root!=null&&root.isShown()){searchFromFragment(fragment,true);return;}
+            }
+        }catch(Exception ignored){}
+        if(retries>0)MAIN.postDelayed(()->searchWhenVisible(fragment,retries-1),250);
+    }
+    /** Called from the native response-fragment command when the user requests refresh. */
+    public static void onThreadRefresh(Object fragment,int action){
+        if(action!=5&&action!=2131296861&&action!=2131362342&&action!=0x7f090244)return;
+        // Overflow monitoring is one-shot per loaded list; arm it again for each explicit refresh.
+        trackResponseFragment(fragment);
+        markOverflowEligible(fragment);
+        searchFromFragment(fragment,true);
+    }
+    private static void markOverflowEligible(Object fragment){
+        try{
+            View root=(View)fragment.getClass().getMethod("getView").invoke(fragment);
+            View list=root==null?null:FilterPosition.findListForBinding(root);
+            if(list==null)return;
+            Object adapter=call(list,"getAdapter",new Class<?>[0]);if(adapter==null)return;
+            boolean legacy=list instanceof android.widget.ListView;
+            int count=((Number)call(adapter,legacy?"getCount":"getItemCount",new Class<?>[0])).intValue();
+            java.lang.reflect.Method item=legacy?adapter.getClass().getMethod("getItem",int.class):findResponseItem(adapter);
+            item.setAccessible(true);
+            RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
+            for(int i=count-1;i>=Math.max(0,count-16);i--){
+                Object response=responseModel(item.invoke(adapter,i));if(response==null)continue;
+                Object id=ResponseArchiveEntry.field(response,"j");
+                Object number=ResponseArchiveEntry.field(response,"l");
+                if(isThreadLimitReached(source,id,number)){
+                    boolean ready=recordEndSignal(fragment,AUTO_LIMIT_SIGNAL_KEY);
+                    Activity activity=Haiagaru.toolbarActivity(fragment);
+                    toastTest(activity,source!=null&&source.shitaraba?"したらば上限を検知":"1000レス到達を検知"
+                            +(ready?"・次スレ検索対象に登録":"・検索停止: "+endSignalBlockReason(activity,fragment,AUTO_LIMIT_SIGNAL_KEY,source)));
+                    return;
+                }
+            }
+        }catch(Exception error){android.util.Log.w("Haiagaru","226 refresh overflow check unavailable",error);}
+    }
+    private static void searchFromFragment(Object fragment,boolean fromRefresh){
+        if(fragment==null)return;
+        Activity activity=Haiagaru.toolbarActivity(fragment);
+        if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
+        try{
+            if(!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
+                    ||!(Boolean)fragment.getClass().getMethod("isResumed").invoke(fragment)
+                    ||!(Boolean)fragment.getClass().getMethod("isVisible").invoke(fragment))return;
+            View root=(View)fragment.getClass().getMethod("getView").invoke(fragment);
+            if(root==null||!root.isShown())return;
+            String url=responseUrl(fragment);
+            RelatedThreadRules.Source source=RelatedThreadRules.source(url);
+            if(source==null)return;
+            if(isDatDroppedThread(fragment,source.board+"/"+source.id)
+                    &&!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true))return;
+            java.lang.reflect.Field field=fragment.getClass().getDeclaredField("aa");field.setAccessible(true);
+            Object value=field.get(fragment);String title=value==null?"":value.toString();
+            if(title.trim().isEmpty())return;
+            String key=source.board+"/"+source.id;
+            if(!fromRefresh){
+                eligible.add(key);
+                return;
+            }
+            if(!eligible.contains(key))return;
+            boolean repeat=activity.getSharedPreferences(PREFS,0).getBoolean(REPEAT_KEY,false);
+            synchronized(handled){
+                if(handled.contains(key)&&!repeat)return;
+                if(handled.size()>=128)handled.clear();
+                handled.add(key);
+            }
+            if(repeat){
+                long now=android.os.SystemClock.elapsedRealtime();
+                synchronized(lastRefreshSearch){Long last=lastRefreshSearch.get(key);if(last!=null&&now-last<2500)return;lastRefreshSearch.put(key,now);}
+            }
+            synchronized(automaticSearches){if(!automaticSearches.add(key))return;}
+            IO.execute(()->{
+                try{loadAutomatic(activity,fragment,source,title,key);}
+                finally{automaticSearches.remove(key);}
+            });
+        }catch(Exception error){android.util.Log.w("Haiagaru","DAT-drop next-thread context unavailable",error);}
+    }
+    private static String responseUrl(Object fragment)throws Exception{
+        Object model=fragment.getClass().getField("E").get(fragment);if(model==null)return null;
+        String method=ArchiveOrigins.nativeUrlMethod();if(method.isEmpty())return null;
+        return (String)model.getClass().getMethod(method).invoke(model);
+    }
+    private static void loadAutomatic(Activity activity,Object fragment,RelatedThreadRules.Source source,String title,String key){
+        WeakReference<Object> owner=new WeakReference<>(fragment);
+        try{
+            if(!automaticAllowed(activity,fragment,source,key)){handled.remove(key);return;}
+            String subject=fetch(source);
+            List<RelatedThreadRules.Row> rows=RelatedThreadRules.automaticCandidates(subject,title,source.id);
+            if(rows.isEmpty()){
+                activity.runOnUiThread(()->{
+                    Object current=owner.get();
+                    if(current==null||activity.isFinishing()||activity.isDestroyed()
+                            ||Haiagaru.toolbarActivity(current)!=activity){handled.remove(key);return;}
+                    try{
+                        if(!(Boolean)current.getClass().getMethod("isResumed").invoke(current)
+                                ||!(Boolean)current.getClass().getMethod("isVisible").invoke(current)){
+                            handled.remove(key);return;
+                        }
+                        RelatedThreadRules.Source currentSource=RelatedThreadRules.source(responseUrl(current));
+                        if(!automaticAllowed(activity,current,currentSource,key)){handled.remove(key);return;}
+                        if(startNativeNextThreadSearch(activity,current,title))return;
+                    }catch(Exception error){android.util.Log.w("Haiagaru","Native next-thread fallback failed",error);}
+                    handled.remove(key);
+                    Toast.makeText(activity,"ChMate標準の次スレ検索を開始できませんでした",Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
+            activity.runOnUiThread(()->{
+                Object current=owner.get();
+                if(current==null||activity.isFinishing()||activity.isDestroyed()
+                        ||Haiagaru.toolbarActivity(current)!=activity){handled.remove(key);return;}
+                try{
+                    if(!(Boolean)current.getClass().getMethod("isResumed").invoke(current)
+                            ||!(Boolean)current.getClass().getMethod("isVisible").invoke(current)){handled.remove(key);return;}
+                    RelatedThreadRules.Source currentSource=RelatedThreadRules.source(responseUrl(current));
+                    if(currentSource==null||source.id!=currentSource.id||!source.board.equals(currentSource.board)){handled.remove(key);return;}
+                    if(!automaticAllowed(activity,current,currentSource,key)){handled.remove(key);return;}
+                }catch(Exception ignored){handled.remove(key);return;}
+                showAutomaticDialog(activity,current,source,title,rows);
+            });
+        }catch(Exception error){
+            android.util.Log.w("Haiagaru","DAT-drop next-thread search failed; trying native search",error);
+            activity.runOnUiThread(()->{
+                Object current=owner.get();
+                if(current!=null&&!activity.isFinishing()&&!activity.isDestroyed()
+                        &&Haiagaru.toolbarActivity(current)==activity){
+                    try{
+                        if((Boolean)current.getClass().getMethod("isResumed").invoke(current)
+                                &&(Boolean)current.getClass().getMethod("isVisible").invoke(current)
+                                &&automaticAllowed(activity,current,RelatedThreadRules.source(responseUrl(current)),key)
+                                &&startNativeNextThreadSearch(activity,current,title))return;
+                    }catch(Exception nativeError){android.util.Log.w("Haiagaru","Native next-thread fallback after fetch failure failed",nativeError);}
+                }
+                handled.remove(key);
+                if(!activity.isFinishing()&&!activity.isDestroyed())
+                    Toast.makeText(activity,"次スレ候補を取得できず、標準検索も開始できませんでした",Toast.LENGTH_LONG).show();
+            });
+        }
+    }
+    /** Reuse ChMate's own next-thread search entry point when Haiagaru has no candidates. */
+    private static boolean startNativeNextThreadSearch(Activity activity,Object fragment,String title)throws Exception{
+        ClassLoader loader=fragment.getClass().getClassLoader();
+        Class<?> fragmentType=loader.loadClass("androidx.fragment.app.Fragment");
+        if(!fragmentType.isInstance(fragment))return false;
+        String url=responseUrl(fragment);if(url==null||url.isEmpty())return false;
+        Class<?> modeType=loader.loadClass("o.getAdChoicesView");
+        java.lang.reflect.Field modeField=modeType.getDeclaredField("d");modeField.setAccessible(true);
+        Object mode=modeField.get(null);if(mode==null)return false;
+        java.lang.reflect.Field valueField=modeType.getDeclaredField("value");valueField.setAccessible(true);
+        int modeValue=((Number)valueField.get(mode)).intValue();
+        Bundle args=new Bundle();
+        args.putString(Intent.EXTRA_SUBJECT,title);
+        args.putInt("actMode",modeValue);
+        args.putString("relUrl",url);
+        args.putBoolean(EXTRA_NATIVE_FALLBACK,true);
+        Class<?> entry=loader.loadClass("jp.syoboi.a2chMate.RoidonApp$RemoteActionCompatParcelizer");
+        java.lang.reflect.Method search=entry.getDeclaredMethod("e",Activity.class,fragmentType,int.class,String.class,Bundle.class);
+        search.setAccessible(true);search.invoke(null,activity,fragment,0,url,args);return true;
+    }
+    private static void showAutomaticDialog(Activity activity,Object fragment,RelatedThreadRules.Source source,String title,List<RelatedThreadRules.Row> rows){
+        String threadKey=source.board+"/"+source.id;
+        if(!automaticDialogs.add(threadKey))return;
+        boolean autoMove=activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_MOVE_KEY,true);
+        String[] labels=new String[rows.size()];
+        for(int i=0;i<labels.length;i++){
+            RelatedThreadRules.Row row=rows.get(i);
+            labels[i]=(i+1)+". "+Html.fromHtml(row.title).toString()+"  (一致度 "+row.score+")";
+        }
+        final boolean[] opening={false};
+        HaiagaruDialog dialog=new HaiagaruDialog.Builder(activity).setTitle(autoMove?"次スレ候補 (10秒後に移動)":"次スレ候補")
+                .setMessage(autoMove?"候補を選ぶと、そのスレをすぐ開きます。選ばない場合は10秒後に最有力候補を開きます。":"候補を選ぶと、そのスレを開きます。自動移動はオフです。")
+                .setItems(labels,(d,index)->{opening[0]=true;openCandidate(activity,source,rows.get(index));})
+                .setNeutralButton("標準の検索結果",(d,w)->{
+                    try{
+                        if(!startNativeNextThreadSearch(activity,fragment,title))
+                            Toast.makeText(activity,"ChMate標準の次スレ検索を開始できませんでした",Toast.LENGTH_LONG).show();
+                    }catch(Exception error){
+                        android.util.Log.w("Haiagaru","Native next-thread search button failed",error);
+                        Toast.makeText(activity,"ChMate標準の次スレ検索を開始できませんでした",Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setPositiveButton("はい",(d,w)->{opening[0]=true;openCandidate(activity,source,rows.get(0));})
+                .setNegativeButton("いいえ",(d,w)->{}).create();
+        dialog.setOnDismissListener(d->{MAIN.removeCallbacksAndMessages(dialog);automaticDialogs.remove(threadKey);});
+        try{dialog.show();}catch(RuntimeException error){automaticDialogs.remove(threadKey);throw error;}
+        if(autoMove){
+            final int[] remaining={10};Runnable[] tick=new Runnable[1];tick[0]=()->{
+                if(!dialog.isShowing()||opening[0])return;
+                remaining[0]--;
+                if(remaining[0]<=0){opening[0]=true;dialog.dismiss();openCandidate(activity,source,rows.get(0));return;}
+                dialog.setTitle("次スレ候補 ("+remaining[0]+"秒後に自動移動)");
+                MAIN.postAtTime(tick[0],dialog,android.os.SystemClock.uptimeMillis()+1000);
+            };
+            MAIN.postAtTime(tick[0],dialog,android.os.SystemClock.uptimeMillis()+1000);
+        }
+    }
+    private static String candidateUrl(RelatedThreadRules.Source source,RelatedThreadRules.Row row){
+        return source.origin+(source.shitaraba?"/bbs/read.cgi/":"/test/read.cgi/")+source.board+"/"+row.id+"/";
+    }
+    private static void openCandidate(Activity activity,RelatedThreadRules.Source source,RelatedThreadRules.Row row){
+        String url=candidateUrl(source,row);
+        Intent intent=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url));
+        intent.setClassName(activity,"jp.syoboi.a2chMate.activity.ResListActivity");
+        try{activity.startActivity(intent);}catch(Exception error){Toast.makeText(activity,"次スレを開けませんでした",Toast.LENGTH_LONG).show();}
+    }
+    private static boolean automaticAllowed(Activity activity,Object fragment,RelatedThreadRules.Source source,String key){
+        if(activity==null||source==null||!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false))return false;
+        return !isDatDroppedThread(fragment,key)||activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true);
     }
     private static String fetch(RelatedThreadRules.Source source)throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(source.origin+"/"+source.board+"/subject.txt").openConnection();
@@ -47,9 +821,9 @@ public final class RelatedThreads {
                 while((n=in.read(buffer))!=-1){if(out.size()+n>4*1024*1024)throw new IOException("Subject too large");out.write(buffer,0,n);}
                 String type=c.getContentType();
                 java.util.regex.Matcher charset=java.util.regex.Pattern.compile("charset\\s*=\\s*[\"']?([^;\\s\"']+)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(type==null?"":type);
-                Charset encoding=Charset.forName(charset.find()?charset.group(1):"MS932");
+                Charset encoding=Charset.forName(charset.find()?charset.group(1):source.shitaraba?"EUC-JP":source.origin.contains("eddibb.cc")?"UTF-8":"MS932");
                 String text=new String(out.toByteArray(),encoding);
-                if(!text.matches("(?s).*\\d{9,11}\\.dat<>.*"))throw new IOException("Invalid subject response");
+                if(!text.matches("(?s).*\\d{9,11}(?:\\.dat<>|\\.cgi,).*"))throw new IOException("Invalid subject response");
                 return text;
             }
         }finally{c.disconnect();}
@@ -71,9 +845,7 @@ public final class RelatedThreads {
                         .setNegativeButton("標準の検索結果に戻る",(d,w)->{});
                 if(rows.isEmpty())dialog.setMessage("関連候補は見つかりませんでした。標準の検索結果も確認できます。");
                 else dialog.setItems(labels,(d,index)->{
-                    Intent intent=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(source.origin+"/test/read.cgi/"+source.board+"/"+rows.get(index).id+"/"));
-                    intent.setClassName(a, "jp.syoboi.a2chMate.activity.ResListActivity");
-                    try{a.startActivity(intent);}catch(Exception e){Toast.makeText(a,"スレを開けませんでした",Toast.LENGTH_LONG).show();}
+                    openCandidate(a,source,rows.get(index));
                 });
                 dialog.setOnDismissListener(d->OPEN.remove(fragment)).show();
             });
