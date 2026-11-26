@@ -106,35 +106,6 @@ public final class BackgroundPostingUi {
 
     /** Diagnostic hook used only in the 226 build to trace the native posting task. */
     public static void nativePostTaskMethodEntered(Object receiver) {
-        String location = "unknown";
-        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-            String className = frame.getClassName();
-            if (!className.startsWith("java.") && !className.startsWith("javax.")
-                    && !className.startsWith("dalvik.") && !className.startsWith("sun.")
-                    && !className.equals(BackgroundPostingUi.class.getName())) {
-                location = className + "." + frame.getMethodName();
-                break;
-            }
-        }
-        StringBuilder fields = new StringBuilder();
-        if (receiver != null) {
-            for (Class<?> type = receiver.getClass(); type != null && type != Object.class;
-                    type = type.getSuperclass()) {
-                for (Field field : type.getDeclaredFields()) {
-                    if ((field.getModifiers() & java.lang.reflect.Modifier.STATIC) != 0) continue;
-                    if (fields.length() > 0) fields.append(", ");
-                    fields.append(field.getName()).append(":").append(field.getType().getName());
-                    try {
-                        field.setAccessible(true);
-                        Object value = field.get(receiver);
-                        if (value != null) fields.append("=").append(value.getClass().getName());
-                    } catch (Throwable inaccessible) { }
-                }
-            }
-        }
-        android.util.Log.i(TAG, "Native post task method entered: " + location
-                + "; receiver=" + (receiver == null ? "null" : receiver.getClass().getName())
-                + "; fields=[" + fields + "]");
         if (receiver != null && "o.commonNext".equals(receiver.getClass().getName())) {
             synchronized (POST_TASKS_WATCHED) {
                 if (POST_TASKS_WATCHED.put(receiver, Boolean.TRUE) == null) {
@@ -169,34 +140,21 @@ public final class BackgroundPostingUi {
                         failure = cause == null ? failed.getClass().getName() : cause.getClass().getName();
                     }
                 }
-                Object callback = findNativePostCallback(task);
                 Object fragment = findFragment(task, 0);
                 Binding binding = BINDINGS.get(fragment);
                 boolean errorResult = binding != null && isError(result, binding.version);
                 android.util.Log.i(TAG, "Native post task future completed: cancelled=" + cancelled
                         + ", result=" + (result == null ? "null" : result.getClass().getName())
-                        + ", error=" + errorResult + ", failure=" + failure
-                        + ", callback=" + (callback == null ? "null" : callback.getClass().getName()));
+                        + ", error=" + errorResult + ", failure=" + failure);
+                if (!cancelled && result != null && "none".equals(failure)
+                        && !errorResult && binding != null) {
+                    android.util.Log.i(TAG, "Native post task confirmed success; dispatching post-success handling");
+                    nativePosted(task);
+                }
             } catch (Throwable error) {
                 android.util.Log.w(TAG, "Could not inspect native post task future", error);
             }
         }, 500);
-    }
-
-    private static Object findNativePostCallback(Object task) {
-        for (Class<?> type = task.getClass(); type != null && type != Object.class;
-                type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if ((field.getModifiers() & java.lang.reflect.Modifier.STATIC) != 0) continue;
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(task);
-                    if (value != null && value.getClass().getName().startsWith(
-                            "jp.syoboi.a2chMate.feature.resedit.ResEditFragment$")) return value;
-                } catch (Throwable inaccessible) { }
-            }
-        }
-        return null;
     }
 
     public static void nativePosted(Object callback) {
