@@ -27,6 +27,7 @@ public final class RelatedThreads {
     public static final String AUTO_STOPPER_SIGNAL_KEY="autoNextThreadStopperSignal";
     public static final String REPEAT_KEY="repeatNextThreadSearch";
     public static final String AUTO_MOVE_KEY="autoMoveToNextThreadCandidate";
+    public static final String AUTO_URL_KEY="autoNextThreadUrlAfter950";
     private static final String EXTRA_NATIVE_FALLBACK="haiagaru.nativeNextThreadFallback";
     private static final String PREFS="io.github.areteruhiro.chmate.haiagaru.ui-config";
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
@@ -71,11 +72,14 @@ public final class RelatedThreads {
         childDescriptions.add(addSettingDescription(children,a,"ONでは候補を表示して10秒後に最有力候補へ移動します。候補を選ぶと即時移動します。"));
         android.widget.Switch datThreads=new android.widget.Switch(a);datThreads.setText("DAT落ち");datThreads.setChecked(preferences.getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true));children.addView(datThreads);childSwitches.add(datThreads);
         childDescriptions.add(addSettingDescription(children,a,"ONではDAT落ちしたスレも自動検索の対象にします。OFFではDAT落ちスレの自動検索・自動移動を行いません。"));
+        android.widget.Switch nextUrl=new android.widget.Switch(a);nextUrl.setText("950レス以降のURLで自動検索");nextUrl.setChecked(preferences.getBoolean(AUTO_URL_KEY,false));children.addView(nextUrl);childSwitches.add(nextUrl);
+        childDescriptions.add(addSettingDescription(children,a,"950以降のレス本文にある同じ掲示板のURLを検知し、自動検索を始めます。"));
         limit.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_LIMIT_SIGNAL_KEY,on).apply());
         stopper.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_STOPPER_SIGNAL_KEY,on).apply());
         repeat.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(REPEAT_KEY,on).apply());
         autoMove.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_MOVE_KEY,on).apply());
         datThreads.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_SEARCH_DAT_THREADS_KEY,on).apply());
+        nextUrl.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_URL_KEY,on).apply());
         engine.setOnCheckedChangeListener((v,on)->{
             preferences.edit().putBoolean(AUTO_ENABLED_KEY,on).apply();eligible.clear();handled.clear();
             setAutoSettingsEnabled(on,children,childSwitches,childDescriptions);
@@ -134,9 +138,9 @@ public final class RelatedThreads {
         try{
             RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
             Activity activity=Haiagaru.toolbarActivity(fragment);
-            boolean watchLimit=activity!=null
-                    &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
-                    &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true);
+            android.content.SharedPreferences prefs=activity==null?null:activity.getSharedPreferences(PREFS,0);
+            boolean watchLimit=prefs!=null&&prefs.getBoolean(AUTO_ENABLED_KEY,false)
+                    &&(prefs.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)||prefs.getBoolean(AUTO_URL_KEY,false));
             if(watchLimit&&source!=null&&source.shitaraba)ensureShitarabaLimit(source,fragment);
             View list=FilterPosition.findListForBinding(root);
             if(list==null){removeBottomMonitor(fragment);return;}
@@ -162,9 +166,9 @@ public final class RelatedThreads {
     public static void resumeResponseFragment(Object fragment){
         if(fragment==null)return;
         Activity activity=Haiagaru.toolbarActivity(fragment);
-        boolean watchLimit=activity!=null
-                &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
-                &&activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true);
+        android.content.SharedPreferences prefs=activity==null?null:activity.getSharedPreferences(PREFS,0);
+        boolean watchLimit=prefs!=null&&prefs.getBoolean(AUTO_ENABLED_KEY,false)
+                &&(prefs.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)||prefs.getBoolean(AUTO_URL_KEY,false));
         if(!watchLimit){removeBottomMonitor(fragment);return;}
         synchronized(BOTTOM_MONITORS){
             BottomMonitor monitor=BOTTOM_MONITORS.get(fragment);
@@ -212,7 +216,11 @@ public final class RelatedThreads {
                     if(response==null)continue;
                     Object id=ResponseArchiveEntry.field(response,"j");
                     Object number=ResponseArchiveEntry.field(response,"l");
-                    boolean overflow=isThreadLimitReached(source,id,number);
+                    if(number==null)number=ResponseArchiveEntry.field(response,"o");
+                    if(number==null)number=ResponseArchiveEntry.field(response,"p");
+                    if(tryOpenNextThreadUrl(activity,owner,source,response,number))return;
+                    boolean overflow=activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)
+                            &&isThreadLimitReached(source,id,number);
                     if(overflow){
                         endDetected=true;
                         close();
@@ -240,6 +248,32 @@ public final class RelatedThreads {
         java.lang.reflect.Method method=target.getClass().getMethod(name,parameterTypes);
         method.setAccessible(true);
         return method.invoke(target,arguments);
+    }
+    private static boolean tryOpenNextThreadUrl(Activity activity,Object fragment,RelatedThreadRules.Source current,Object response,Object number){
+        if(activity==null||current==null||number==null)return false;
+        try{
+            if(!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
+                    ||!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_URL_KEY,false)
+                    ||((Number)number).intValue()<950)return false;
+            String body=null;
+            for(String field:new String[]{"d","h","c"}){
+                Object value=ResponseArchiveEntry.field(response,field);
+                if(value instanceof CharSequence){body=value.toString();if(!body.isEmpty())break;}
+            }
+            if(body==null)return false;
+            String searchable=body+" "+Html.fromHtml(body,Html.FROM_HTML_MODE_LEGACY).toString();
+            Matcher matcher=Pattern.compile("https?://[^\\s<>\\\"']+").matcher(searchable);
+            while(matcher.find()){
+                String candidate=matcher.group().replaceAll("[.,)\\]】>]+$","");
+                RelatedThreadRules.Source next=RelatedThreadRules.source(candidate);
+                if(next==null||next.id<=current.id||!next.board.equals(current.board)||!next.origin.equals(current.origin))continue;
+                String key=current.board+"/"+current.id;
+                eligible.add(key);
+                searchFromFragment(fragment,true);
+                return true;
+            }
+        }catch(Exception error){android.util.Log.w("Haiagaru","950+ next-thread URL detection failed",error);}
+        return false;
     }
     private static boolean recordEndSignal(Object fragment,String signalKey){
         try{
@@ -388,7 +422,8 @@ public final class RelatedThreads {
             if(isDatDropMessage(normalized))DAT_DROPPED_THREADS.add(source.board+"/"+source.id);
             boolean edge="https://bbs.eddibb.cc".equals(source.origin);
             boolean shitaraba=source.shitaraba;
-            boolean stopperText=(normalized.contains("スレッドストッパー")&&normalized.contains("書き込めません"))
+            boolean stopperText=((normalized.contains("スレッドストッパー")||normalized.contains("スレスト")||normalized.contains("ストッパー"))
+                    &&(normalized.contains("書き込めません")||normalized.contains("書き込みできません")||normalized.contains("書けません")))
                     ||isDatDropMessage(normalized);
             boolean edgeEndText=normalized.contains("書き込めません")||normalized.contains("書き込みできません")
                     ||normalized.contains("スレッドがありません")||normalized.contains("スレッドはありません")
@@ -459,7 +494,8 @@ public final class RelatedThreads {
     public static void onThreadStopperMessage(CharSequence message){
         if(message==null)return;
         String text=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
-        if(!text.contains("スレッドストッパー")||!text.contains("書き込めません"))return;
+        boolean stopper=text.contains("スレッドストッパー")||text.contains("スレスト")||text.contains("ストッパー");
+        if(!stopper||!(text.contains("書き込めません")||text.contains("書き込みできません")||text.contains("書けません")))return;
         Object fragment=responseForPostingError(message);if(fragment==null){toastTest("書き込みエラー検知: ストッパー文言あり・対象スレなし");return;}
         try{
             boolean ready=recordEndSignal(fragment,AUTO_STOPPER_SIGNAL_KEY);
@@ -519,7 +555,8 @@ public final class RelatedThreads {
         if(normalizedText==null)return null;
         String text=normalizedText.toLowerCase(Locale.ROOT);
         if(isDatDropMessage(text))return AUTO_STOPPER_SIGNAL_KEY;
-        if(text.contains("スレッドストッパー")&&text.contains("書き込めません"))return AUTO_STOPPER_SIGNAL_KEY;
+        if((text.contains("スレッドストッパー")||text.contains("スレスト")||text.contains("ストッパー"))
+                &&(text.contains("書き込めません")||text.contains("書き込みできません")||text.contains("書けません")))return AUTO_STOPPER_SIGNAL_KEY;
         if(text.contains("最大レス数")||text.contains("最大レス")||text.contains("これ以上書き込め")
                 ||text.contains("上限に達")||text.contains("1000を超えて") )return AUTO_LIMIT_SIGNAL_KEY;
         // Edge/したらば can report a terminal post rejection without a 5ch stopper message.
