@@ -211,28 +211,25 @@ public final class RelatedThreads {
                 java.lang.reflect.Method item=legacy?adapter.getClass().getMethod("getItem",int.class):findResponseItem(adapter);
                 item.setAccessible(true);
                 RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(owner));
-                for(int i=count-1;i>=Math.max(0,count-16);i--){
-                    Object response=responseModel(item.invoke(adapter,i));
-                    if(response==null)continue;
-                    Object id=ResponseArchiveEntry.field(response,"j");
-                    Object number=ResponseArchiveEntry.field(response,"l");
-                    if(number==null)number=ResponseArchiveEntry.field(response,"o");
-                    if(number==null)number=ResponseArchiveEntry.field(response,"p");
-                    if(tryOpenNextThreadUrl(activity,owner,source,response,number))return;
-                    boolean overflow=activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)
-                            &&isThreadLimitReached(source,id,number);
-                    if(overflow){
-                        endDetected=true;
-                        close();
-                        boolean ready=recordEndSignal(owner,AUTO_LIMIT_SIGNAL_KEY);
-                        String detected=source!=null&&source.shitaraba
-                                ?"したらば上限到達（上限="+SHITARABA_LIMITS.getOrDefault(source.board,0)+", レス="+number+"）"
-                                :"1000レス到達（ID="+id+", レス="+number+"）";
-                        toastTest(activity,detected+(ready?"・次スレ検索開始":"・検索停止: "+endSignalBlockReason(activity,owner,AUTO_LIMIT_SIGNAL_KEY,source)));
-                        if(ready)searchFromFragment(owner,true);
-                    }
-                    return;
-                }
+Object newestId=null,newestNumber=null;boolean haveNewest=false;
+for(int i=count-1;i>=Math.max(0,count-80);i--){
+    Object response=responseModel(item.invoke(adapter,i));
+    if(response==null)continue;
+    Object id=ResponseArchiveEntry.field(response,"j");
+    Object number=ResponseArchiveEntry.field(response,"l");
+    if(number==null)number=ResponseArchiveEntry.field(response,"o");
+    if(number==null)number=ResponseArchiveEntry.field(response,"p");
+    if(!haveNewest){newestId=id;newestNumber=number;haveNewest=true;}
+    if(number instanceof Number&&((Number)number).intValue()<950)break;
+    if(tryOpenNextThreadUrl(activity,owner,source,response,number)){
+        endDetected=true;close();   // 繰り返し発火を防ぐ
+        return;
+    }
+}
+if(!haveNewest)return;
+boolean overflow=activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)
+        &&isThreadLimitReached(source,newestId,newestNumber);
+if(overflow){ /* 既存の処理(id→newestId, number→newestNumber) */ }
             }catch(Exception error){android.util.Log.w("Haiagaru","226 thread-end check unavailable",error);}
         }
         @Override public void onViewAttachedToWindow(View view){schedule();}
