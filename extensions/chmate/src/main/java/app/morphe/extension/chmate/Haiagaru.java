@@ -996,6 +996,16 @@ public final class Haiagaru {
         Context appContext = resolvedContext == null ? context : resolvedContext;
         applicationContext = appContext;
         SharedPreferences startupPreferences=preferences(appContext);
+        if(!startupPreferences.getBoolean("youtubeOembedCardsMigrationV1",false)){
+            SharedPreferences.Editor edit=startupPreferences.edit();
+            if("https://imgur.com/\nhttps://youtube.com/\nhttps://youtu.be/".equals(startupPreferences.getString(SiteCardExclusions.KEY,"")))
+                edit.putString(SiteCardExclusions.KEY,SiteCardExclusions.DEFAULT);
+            edit.putBoolean("youtubeOembedCardsMigrationV1",true).apply();
+        }
+        // Apply once, including existing explicit OFF values. Later manual choices survive.
+        if(!startupPreferences.getBoolean("chtoioDefaultOnMigrationV1",false))
+            startupPreferences.edit().putBoolean("chtoio",true)
+                    .putBoolean("chtoioDefaultOnMigrationV1",true).apply();
         if(!startupPreferences.getBoolean("bottomFilterOpaqueMigrationV1",false))
             startupPreferences.edit().putBoolean(QuickFilterOptions.TRANSPARENT,false)
                     .putBoolean("bottomFilterOpaqueMigrationV1",true).apply();
@@ -3692,6 +3702,21 @@ public final class Haiagaru {
         ThreadSearchOptions.add(search,activity);
         Switch noteIndicators=addSwitch(lists,activity,"メモ済みレスの右下にアイコンを表示（タップで編集）",SettingsProfiles.prefs(activity).getBoolean(ResponseNoteIndicator.KEY,true));
         noteIndicators.setOnCheckedChangeListener((button,on)->SettingsProfiles.prefs(activity).edit().putBoolean(ResponseNoteIndicator.KEY,on).apply());
+        Switch inheritDisplay=addSwitch(lists,activity,"レス順／ツリーを次に開くスレへ引き継ぐ",FeatureSwitches.enabled(ThreadDisplayInheritance.KEY,false));
+        new LiveSettings(SettingsProfiles.prefs(activity),()->{}).toggle(inheritDisplay,ThreadDisplayInheritance.KEY);
+        TextView inheritHelp=new TextView(activity);inheritHelp.setText("最後に選択した表示モードを、開き直したスレにも優先します。レスのタップ時の動作はChMate標準の共通設定を使用します。");lists.addView(inheritHelp);
+        LiveSettings noteStyle=new LiveSettings(SettingsProfiles.prefs(activity),()->{});
+        Spinner noteShape=addSpinner(lists,activity,"メモアイコンの形",new String[]{"メモ（標準）","鉛筆","ノート"},SettingsProfiles.prefs(activity).getInt("responseNoteIndicatorShape",0));
+        noteStyle.choice(noteShape,"responseNoteIndicatorShape");
+        Spinner noteColor=addSpinner(lists,activity,"メモアイコンの色",new String[]{"紫","青","赤","緑","白","黒"},0);
+        int[] noteColors={0xff9575cd,0xff64b5f6,0xffef5350,0xff66bb6a,0xffffffff,0xff000000};
+        int savedNoteColor=SettingsProfiles.prefs(activity).getInt("responseNoteIndicatorColor",0xff9575cd);
+        for(int i=0;i<noteColors.length;i++)if(noteColors[i]==savedNoteColor)noteColor.setSelection(i);
+        noteStyle.choice(noteColor,"responseNoteIndicatorColor",i->noteColors[i]);
+        EditText noteSize=addTextField(lists,activity,"メモアイコンの大きさ（ID文字比％、50〜250）",Integer.toString(SettingsProfiles.prefs(activity).getInt("responseNoteIndicatorSize",100)));
+        noteSize.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        noteStyle.number(noteSize,"responseNoteIndicatorSize",50,250);
+
         Switch homeNotes=addSwitch(lists,activity,"HOMEの3点メニューにメモを表示",SettingsProfiles.prefs(activity).getBoolean("homeResponseNotesMenu",true));
         homeNotes.setOnCheckedChangeListener((button,on)->{SettingsProfiles.prefs(activity).edit().putBoolean("homeResponseNotesMenu",on).apply();activity.invalidateOptionsMenu();});
         Switch homeFold=addSwitch(lists,activity,"HOMEの★・ラベル・板名見出しをタップして開閉",
@@ -3802,9 +3827,9 @@ public final class Haiagaru {
         LinearLayout listImages=SettingsSection.add(lists,"スレ一覧画像表示","表示設定と登録画像の扱い",true);
         ThreadListThumbnailSettings.addSettings(listImages, activity);
         android.widget.Spinner registeredThumbs=new LiveSettings.Choice(activity);
-        registeredThumbs.setContentDescription("登録画像に一致したスレ一覧画像の扱い");
+        registeredThumbs.setContentDescription("Haiagaru NG画像をスレ一覧にも適用");
         TextView registeredThumbsLabel=new TextView(activity);
-        registeredThumbsLabel.setText("登録画像に一致したスレ一覧画像の扱い");
+        registeredThumbsLabel.setText("Haiagaru NG画像をスレ一覧にも適用（標準Image NGとは別）");
         listImages.addView(registeredThumbsLabel);
         registeredThumbs.setAdapter(new android.widget.ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"そのまま表示","画像だけを非表示","スレを非表示","画像にモザイク"}));
@@ -4533,37 +4558,37 @@ public final class Haiagaru {
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(videoLandscapeImmersive, "videoLandscapeImmersive");
 
         StorageUsage.addButton(layout,activity);
-        TextView fetchHelp=new TextView(activity);fetchHelp.setText("自動取得は機能ごとに選べます。初期値はWi-Fi時のみです。取得しない／Wi-Fi未接続ではURLを残し、手動で開けます。ChMate標準の自動取得は別の設定です。動画・GIFサムネイルも本体取得により使用中の通信量が増える場合があります。");layout.addView(fetchHelp);
+        TextView fetchHelp=new TextView(activity);fetchHelp.setText("ChMate標準の「サムネイル・画像」の自動ダウンロードは、通常の画像を端末へ取得する設定です。「ChMate標準に任せる」は画像URLをChMateへ渡し、画像本体の回線・サイズ条件はChMateに従います。アルバムの画像URLを調べる通信は別途発生します。Wi-Fi限定時も直接の動画・GIFリンクは残し、タップして手動で開けます。以下はHaiagaruが追加するアルバム展開・動画/GIFプレビューの取得設定です。通常の画像ダウンロードを許可する設定ではありません。追加画像を取得できても、ChMate側の自動ダウンロード条件によってサムネイルが表示されない場合があります。動画・GIFはサムネイル作成のためにも本体を受信する場合があります。");layout.addView(fetchHelp);
         EditText previewFileLimit = addTextField(layout,activity,
-                "追加プレビュー1ファイルの取得上限（MB、0は既存上限、1〜1024）",
+                "Haiagaru追加取得の1ファイル上限（MB、0は機能別上限）",
                 Integer.toString(preferences.getInt("previewFileLimitMb",0)));
         previewFileLimit.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         new LiveSettings(preferences,()->{}).number(previewFileLimit,"previewFileLimitMb",0,1024);
         TextView fileLimitHelp=new TextView(activity);
-        fileLimitHelp.setText("一覧画像・Webカード画像・Imgurプレビュー・動画サムネイル取得に適用します。既存の安全上限より大きくはなりません。容量が判明していれば取得前、未判明なら受信中に停止します（通信ヘッダーなどは上限に含みません）。ChMate標準の画像取得や手動保存、VPNライブラリ内の通信は対象外です。モバイル通信以外にも適用します。");
+        fileLimitHelp.setText("ChMateのサイズ設定は参照しません。0は無制限ではなく、各取得処理の上限を使用します。1〜1024MBを指定すると、その値と機能別上限の小さい方を使用します。一覧画像・Webカード画像・動画サムネイルなど、この制限に対応したHaiagaruの取得処理に適用します。容量が判明していれば取得前、未判明なら受信中に停止します（通信ヘッダーなどは上限に含みません）。ChMate標準の画像取得や手動保存、VPNライブラリ内の通信は対象外です。モバイル通信以外にも適用します。");
         layout.addView(fileLimitHelp);
         Spinner mediaAutoFetch = addSpinner(layout, activity,
-                text("動画リンクから自動で読み込むもの（使用中の通信量が増えます）", "What to load from video links"),
+                text("動画リンクの追加プレビュー取得（Haiagaru）", "What to load from video links"),
                 new String[]{text("画像のみ（サムネイル）", "Thumbnail only"),
                         text("画像＋動画", "Thumbnail and video"),
                         text("動画のみ", "Video only"), text("取得しない", "Do not retrieve"),
                         "Wi-Fi時のみ自動で取得（画像＋動画）", "Wi-Fi時のみ自動で取得（動画のみ）"},
                 MobileMediaPolicy.videoConfigured());
         Spinner imageAutoFetch = addSpinner(layout, activity,
-                text("画像リンクの画像を自動で読み込む（使用中の通信量が増えます）", "Automatically load images from image links"),
-                new String[]{"画像を取得", "取得しない", "Wi-Fi時のみ自動で取得"},
+                text("アルバム展開・追加画像URLの取得（Haiagaru）", "Automatically load images from image links"),
+                new String[]{"追加画像URLを取得", "取得しない", "Wi-Fi時のみ自動で取得", "ChMate標準に任せる（推奨）"},
                 MobileMediaPolicy.configured(MobileMediaPolicy.IMAGE));
         Spinner gifAutoFetch = addSpinner(layout, activity,
-                text("GIFリンクから自動で読み込むもの（使用中の通信量が増えます）", "What to load from GIF links"),
+                text("GIFリンクの追加プレビュー取得（Haiagaru）", "What to load from GIF links"),
                 new String[]{text("画像＋GIF", "Thumbnail and GIF"), text("画像のみ（サムネイル）", "Thumbnail only"),
                         text("GIFのみ", "GIF only"), text("取得しない", "Do not retrieve"),
-                        "Wi-Fi時のみ自動で取得（画像＋GIF）", "Wi-Fi時のみ自動で取得（GIFのみ）"}, MobileMediaPolicy.gifConfigured());
+                        "Wi-Fi時のみ自動で取得（画像＋GIF）", "Wi-Fi時のみ自動で取得（GIFのみ）", "ChMate標準に任せる（推奨）"}, MobileMediaPolicy.gifConfigured());
         TextView gifFetchHelp = new TextView(activity);
         gifFetchHelp.setText(text(".gif のリンクが対象です。画像は静止サムネイル、GIFは本体です。サムネイル生成にもGIFの取得が必要です（最大8MB）。GIFのみは自動再生を意味しません。実体がMP4のアニメーションは動画の設定に従います。",
                 "Applies to .gif links. Images are still thumbnails; GIF means the original file, not autoplay. Creating a thumbnail also downloads the GIF (up to 8MB). MP4 animations use video settings."));
         layout.addView(gifFetchHelp);
         EditText videoThumbnailMaxMb = addTextField(layout, activity,
-                text("動画サムネイルの取得上限（MB、1〜1024）", "Video thumbnail download limit (MB, 1–1024)"),
+                text("動画サムネイル生成用の本体取得上限（MB、ChMateとは別）", "Video thumbnail download limit (MB, 1–1024)"),
                 Integer.toString(videoThumbnailMaxMb()));
         videoThumbnailMaxMb.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         EditText videoThumbnailTimeoutSeconds = addTextField(layout, activity,
@@ -4627,6 +4652,12 @@ public final class Haiagaru {
         excludedCards.setOnClickListener(v->showSiteCardExclusions(activity));sites.addView(excludedCards);
         SettingsSection siteDetails=SettingsSection.add(sites,text("リンクカードの詳細", "Link card details"),text("サムネイルと取得設定", "Thumbnails and retrieval"),true);
         siteDetails.available=siteCards::isChecked;siteDetails.unavailableMessage="リンクカードの表示をオンにすると変更できます。";
+        for(String[] option:new String[][]{{SiteCards.LONG_PRESS,"リンクカードの長押しで操作メニューを表示"},{SiteCards.EXPLICIT_ONLY,"ドメインのみの文章からリンクカードを作らない"},{SiteCards.COMPACT,"リンクカードをタイトルだけのコンパクト表示にする"}}){
+            String key=option[0];boolean initial=!SiteCards.COMPACT.equals(key);
+            Switch toggle=addSwitch(siteDetails,activity,option[1],preferences.getBoolean(key,initial));
+            toggle.setOnCheckedChangeListener((button,on)->{preferences.edit().putBoolean(key,on).apply();SiteCards.changed();});
+        }
+        TextView cardOptionsHelp=new TextView(activity);cardOptionsHelp.setText("長押しメニューではタイトル・URLのコピーとサムネイルの表示・保存ができます。ドメイン除外はexample.comだけの文章を対象外にし、https://や省略形のttps://で始まるURLは日本語に続いていても対象にします。コンパクト表示では画像・説明を省き、タイトルを最大2行で表示します。YouTubeのカードを表示したい場合は除外URLからyoutube.comとyoutu.beを削除してください。");siteDetails.addView(cardOptionsHelp);
         Switch siteImages = addSwitch(siteDetails, activity,
                 text("サイトカードにサムネイルを表示", "Show thumbnails in website cards"), siteCardImages());
         EditText siteCardLimit = addTextField(siteDetails, activity,
@@ -4776,10 +4807,10 @@ public final class Haiagaru {
             thumbnailAppearance.addView(help);
         }
         Button imageNg = new Button(activity);
-        imageNg.setText("登録画像をあぼーんにする（判定レベル・一致枚数）");
+        imageNg.setText("Haiagaru NG画像追加（判定レベル・一致枚数）");
         imageNg.setOnClickListener(view -> activity.startActivity(new Intent(activity, RegisteredImageNgSettingsActivity.class)));
         safety.addView(imageNg, rowParams(activity));
-        Switch registeredImageNg = addSwitch(safety, activity, "登録画像をあぼーんにする",
+        Switch registeredImageNg = addSwitch(safety, activity, "登録画像に一致したレス全体をあぼーんにする",
                 RegisteredImageNg.prefs(activity).getBoolean(RegisteredImageNg.ENABLE, false));
         registeredImageNg.setOnCheckedChangeListener((button, checked) -> {
             RegisteredImageNg.prefs(activity).edit().putBoolean(RegisteredImageNg.ENABLE, checked).apply();
@@ -4829,6 +4860,16 @@ public final class Haiagaru {
                 text("コピペ省略されたレスを透明あぼーん", "Hide copy-paste abbreviated replies"),
                 preferences.getBoolean(ChainAboneVisibility.COPY_PASTE_KEY, false));
         live.toggle(hideCopyPasteAbone, ChainAboneVisibility.COPY_PASTE_KEY);
+        Switch optimizePosterIdChain = addSwitch(layout, activity,
+                text("NGワードの投稿者ID連鎖判定を高速化", "Speed up poster-ID chain NG scans"),
+                preferences.getBoolean(PosterIdChainNg.PERFORMANCE_KEY, true));
+        live.toggle(optimizePosterIdChain, PosterIdChainNg.PERFORMANCE_KEY);
+        TextView optimizePosterIdChainHelp = new TextView(activity);
+        optimizePosterIdChainHelp.setText(text(
+                "同じNGワードで「連鎖」と「投稿者のIDもNG」を使う場合に、板別のルールをまとめてコンパイルし、同じレス本文の照合結果を別の一覧・ポップアップでも再利用します。NGルールや判定結果は変わりません。初期ON。OFFにすると従来どおり毎回走査します。切替後はスレを開き直してください。",
+                "When one NG word enables both chain and also block poster ID, compiles board-specific rules together and reuses body-match results across thread and popup adapters. NG rules and results stay the same. On by default. Turn it off to use the original per-scan matching. Reopen the thread after changing it."));
+        optimizePosterIdChainHelp.setTextSize(13);
+        layout.addView(optimizePosterIdChainHelp, rowParams(activity));
         Switch hideNgWordIdReplies = addSwitch(layout, activity,
                 text("NGWord-IDへの返信も非表示", "Hide replies to NGWord-ID responses"),
                 preferences.getBoolean("hideNgWordIdReplies", false));
@@ -5961,6 +6002,11 @@ public final class Haiagaru {
     public static boolean hideNgWordIdReplies() {
         SharedPreferences prefs = preferencesOrNull();
         return prefs != null && prefs.getBoolean("hideNgWordIdReplies", false);
+    }
+
+    public static boolean posterIdChainNgOptimizationEnabled() {
+        SharedPreferences prefs = preferencesOrNull();
+        return prefs == null || prefs.getBoolean(PosterIdChainNg.PERFORMANCE_KEY, true);
     }
 
     public static boolean hideShowHiddenNgMenu() {
