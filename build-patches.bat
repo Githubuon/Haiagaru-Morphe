@@ -8,3 +8,4 @@ set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
 
 call "%~dp0gradlew.bat" :patches:buildAndroid
 exit /b %ERRORLEVEL%
+pouse

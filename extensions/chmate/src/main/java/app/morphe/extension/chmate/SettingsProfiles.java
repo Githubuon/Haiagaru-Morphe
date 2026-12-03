@@ -202,6 +202,16 @@ public final class SettingsProfiles {
         RULES.put("imageVpnDomains",v->{if(!(v instanceof String))return false;
             try{ImageVpnRequestPolicy.parseDomains((String)v);return true;}catch(IllegalArgumentException invalid){return false;}});
         defaultValue("imageVpnDomains",ImageVpnRequestPolicy.DEFAULT_DOMAINS);
+        for(String key:new String[]{RelatedThreads.KEY,RelatedThreads.AUTO_ENABLED_KEY,RelatedThreads.REPEAT_KEY,RelatedThreads.AUTO_URL_KEY}){
+            booleanKey(key);defaultValue(key,false);
+        }
+        for(String key:new String[]{RelatedThreads.AUTO_SEARCH_DAT_THREADS_KEY,RelatedThreads.AUTO_LIMIT_SIGNAL_KEY,RelatedThreads.AUTO_STOPPER_SIGNAL_KEY,RelatedThreads.AUTO_MOVE_KEY}){
+            booleanKey(key);defaultValue(key,true);
+        }
+        numberKey(RelatedThreads.AUTO_URL_THRESHOLD_KEY,1,10000);
+        defaultValue(RelatedThreads.AUTO_URL_THRESHOLD_KEY,RelatedThreads.DEFAULT_URL_THRESHOLD);
+        RULES.put(RelatedThreads.AUTO_URL_HOSTS_KEY,v->v instanceof String&&((String)v).length()<=4096);
+        defaultValue(RelatedThreads.AUTO_URL_HOSTS_KEY,RelatedThreads.DEFAULT_URL_HOSTS);
     }
     private static final String[] EXTRA_BOOLEAN={
         "hideNgWordIdReplies",PosterIdChainNg.PERFORMANCE_KEY,ChainAboneVisibility.KEY,EdgeLevelNg.OBSERVED,

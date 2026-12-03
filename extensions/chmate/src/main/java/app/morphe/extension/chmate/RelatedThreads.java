@@ -28,6 +28,10 @@ public final class RelatedThreads {
     public static final String REPEAT_KEY="repeatNextThreadSearch";
     public static final String AUTO_MOVE_KEY="autoMoveToNextThreadCandidate";
     public static final String AUTO_URL_KEY="autoNextThreadUrlAfter950";
+    public static final String AUTO_URL_THRESHOLD_KEY="autoNextThreadUrlThreshold";
+    public static final String AUTO_URL_HOSTS_KEY="autoNextThreadUrlHosts";
+    public static final int DEFAULT_URL_THRESHOLD=950;
+    public static final String DEFAULT_URL_HOSTS="*";
     private static final String EXTRA_NATIVE_FALLBACK="haiagaru.nativeNextThreadFallback";
     private static final String PREFS="io.github.areteruhiro.chmate.haiagaru.ui-config";
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
@@ -45,6 +49,7 @@ public final class RelatedThreads {
     private static final Map<String,Long> SHITARABA_LIMIT_TIMES=Collections.synchronizedMap(new HashMap<>());
     private static final Set<String> SHITARABA_LIMIT_FETCHING=Collections.synchronizedSet(new HashSet<>());
     private static final Map<Object,WeakReference<Object>> PENDING_POSTING_ERRORS=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity,Long> HANDLED_POSTING_ERROR_DIALOGS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity,String> POSTING_TARGETS=Collections.synchronizedMap(new WeakHashMap<>());
     private RelatedThreads(){}
     public static void bindPostingTarget(Object owner,String target){
@@ -55,41 +60,81 @@ public final class RelatedThreads {
     }
     public static void addSettings(android.widget.LinearLayout root,Activity a){
         SharedPreferences preferences=a.getSharedPreferences(PREFS,0);
-        android.widget.LinearLayout options=SettingsSection.add(root,"次スレ自動移動","5ch、BBSPink、エッヂ、したらば掲示板の次スレ自動検索と移動を設定します。",true);
-        android.widget.Switch engine=new android.widget.Switch(a);engine.setText("次スレ自動移動を使う");
+        android.widget.LinearLayout options=SettingsSection.add(root,"次スレ自動検索と移動","5ch、BBSPink、エッヂ、したらば掲示板の次スレ自動検索と移動を設定します。",true);
+        android.widget.Switch engine=new android.widget.Switch(a);engine.setText("次スレ自動検索と移動を使う");
+        engine.setTag(SettingLinkEntry.KEY_TAG,AUTO_ENABLED_KEY);
         engine.setChecked(preferences.getBoolean(AUTO_ENABLED_KEY,false));options.addView(engine);
         addSettingDescription(options,a,"OFFにすると、下の設定はすべて無効になり、自動検索・自動移動を行いません。");
         android.widget.LinearLayout children=new android.widget.LinearLayout(a);children.setOrientation(android.widget.LinearLayout.VERTICAL);
         options.addView(children,new android.widget.LinearLayout.LayoutParams(-1,-2));
         List<android.widget.Switch> childSwitches=new ArrayList<>();List<TextView> childDescriptions=new ArrayList<>();
-        android.widget.Switch limit=new android.widget.Switch(a);limit.setText("上限レス数");limit.setChecked(preferences.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true));children.addView(limit);childSwitches.add(limit);
+        List<EditText> childInputs=new ArrayList<>();
+        android.widget.Switch limit=new android.widget.Switch(a);limit.setText("上限レス数");limit.setTag(SettingLinkEntry.KEY_TAG,AUTO_LIMIT_SIGNAL_KEY);limit.setChecked(preferences.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true));children.addView(limit);childSwitches.add(limit);
         childDescriptions.add(addSettingDescription(children,a,"板に設定された最大レス数に達したことを検知して自動検索します。"));
-        android.widget.Switch stopper=new android.widget.Switch(a);stopper.setText("スレスト");stopper.setChecked(preferences.getBoolean(AUTO_STOPPER_SIGNAL_KEY,true));children.addView(stopper);childSwitches.add(stopper);
+        android.widget.Switch stopper=new android.widget.Switch(a);stopper.setText("スレスト");stopper.setTag(SettingLinkEntry.KEY_TAG,AUTO_STOPPER_SIGNAL_KEY);stopper.setChecked(preferences.getBoolean(AUTO_STOPPER_SIGNAL_KEY,true));children.addView(stopper);childSwitches.add(stopper);
         childDescriptions.add(addSettingDescription(children,a,"書き込み時のスレッドストッパーによる拒否を検知して自動検索します。"));
-        android.widget.Switch repeat=new android.widget.Switch(a);repeat.setText("毎回次スレを検知する");repeat.setChecked(preferences.getBoolean(REPEAT_KEY,false));children.addView(repeat);childSwitches.add(repeat);
+        android.widget.Switch repeat=new android.widget.Switch(a);repeat.setText("毎回次スレを検知する");repeat.setTag(SettingLinkEntry.KEY_TAG,REPEAT_KEY);repeat.setChecked(preferences.getBoolean(REPEAT_KEY,false));children.addView(repeat);childSwitches.add(repeat);
         childDescriptions.add(addSettingDescription(children,a,"OFFでは同じスレで一度だけ検索します。ONでは更新などで終了条件を検知するたびに検索します。"));
-        android.widget.Switch autoMove=new android.widget.Switch(a);autoMove.setText("次スレ候補へ自動移動する");autoMove.setChecked(preferences.getBoolean(AUTO_MOVE_KEY,true));children.addView(autoMove);childSwitches.add(autoMove);
+        android.widget.Switch autoMove=new android.widget.Switch(a);autoMove.setText("次スレ候補へ自動移動する");autoMove.setTag(SettingLinkEntry.KEY_TAG,AUTO_MOVE_KEY);autoMove.setChecked(preferences.getBoolean(AUTO_MOVE_KEY,true));children.addView(autoMove);childSwitches.add(autoMove);
         childDescriptions.add(addSettingDescription(children,a,"ONでは候補を表示して10秒後に最有力候補へ移動します。候補を選ぶと即時移動します。"));
-        android.widget.Switch datThreads=new android.widget.Switch(a);datThreads.setText("DAT落ち");datThreads.setChecked(preferences.getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true));children.addView(datThreads);childSwitches.add(datThreads);
+        android.widget.Switch datThreads=new android.widget.Switch(a);datThreads.setText("DAT落ち");datThreads.setTag(SettingLinkEntry.KEY_TAG,AUTO_SEARCH_DAT_THREADS_KEY);datThreads.setChecked(preferences.getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true));children.addView(datThreads);childSwitches.add(datThreads);
         childDescriptions.add(addSettingDescription(children,a,"ONではDAT落ちしたスレも自動検索の対象にします。OFFではDAT落ちスレの自動検索・自動移動を行いません。"));
-        android.widget.Switch nextUrl=new android.widget.Switch(a);nextUrl.setText("950レス以降のURLで自動検索");nextUrl.setChecked(preferences.getBoolean(AUTO_URL_KEY,false));children.addView(nextUrl);childSwitches.add(nextUrl);
-        childDescriptions.add(addSettingDescription(children,a,"950以降のレス本文にある同じ掲示板のURLを検知し、自動検索を始めます。"));
+        android.widget.Switch nextUrl=new android.widget.Switch(a);nextUrl.setText("指定レス以降のURLで自動検索");nextUrl.setTag(SettingLinkEntry.KEY_TAG,AUTO_URL_KEY);nextUrl.setChecked(preferences.getBoolean(AUTO_URL_KEY,false));children.addView(nextUrl);childSwitches.add(nextUrl);
+        childDescriptions.add(addSettingDescription(children,a,"下の開始レス番号以降のレス本文にある同じ掲示板のURLを検知し、自動検索を始めます。"));
+        childDescriptions.add(addSettingDescription(children,a,"開始レス番号（初期値 950）\n1〜10000の数字を指定します。指定したレス番号以降の本文からURLを探します。"));
+        EditText urlThresholdInput=new EditText(a);
+        urlThresholdInput.setTag(SettingLinkEntry.KEY_TAG,AUTO_URL_THRESHOLD_KEY);
+        urlThresholdInput.setSingleLine(true);urlThresholdInput.setMaxLines(1);
+        urlThresholdInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        urlThresholdInput.setText(Integer.toString(urlThreshold(preferences)));
+        children.addView(urlThresholdInput,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        childInputs.add(urlThresholdInput);
+        childDescriptions.add(addSettingDescription(children,a,
+                "指定レス以降のURLで自動検索するホストURL（1行1ホスト）\n"
+                +"指定レス以降のURLで自動検索を使うホストURLを1行ずつ記入します。\n"
+                +"全ての板で使用する場合は * を記入してください。\n"
+                +"例: *\nhttps://bbs.eddibb.cc\n*.5ch.io"));
+        EditText urlHostsInput=new EditText(a);
+        urlHostsInput.setTag(SettingLinkEntry.KEY_TAG,AUTO_URL_HOSTS_KEY);
+        urlHostsInput.setSingleLine(false);urlHostsInput.setMinLines(4);urlHostsInput.setHorizontallyScrolling(false);
+        urlHostsInput.setText(preferences.getString(AUTO_URL_HOSTS_KEY,DEFAULT_URL_HOSTS));
+        children.addView(urlHostsInput,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        childInputs.add(urlHostsInput);
         limit.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_LIMIT_SIGNAL_KEY,on).apply());
         stopper.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_STOPPER_SIGNAL_KEY,on).apply());
         repeat.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(REPEAT_KEY,on).apply());
         autoMove.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_MOVE_KEY,on).apply());
         datThreads.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_SEARCH_DAT_THREADS_KEY,on).apply());
         nextUrl.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_URL_KEY,on).apply());
+        LiveSettings.watch(urlThresholdInput,()->{
+            String raw=urlThresholdInput.getText().toString().trim();
+            try{
+                int value=Integer.parseInt(raw);
+                if(value<1||value>10000)throw new NumberFormatException();
+                urlThresholdInput.setError(null);
+                preferences.edit().putInt(AUTO_URL_THRESHOLD_KEY,value).apply();
+            }catch(NumberFormatException ignored){urlThresholdInput.setError("1〜10000");}
+        });
+        LiveSettings.watch(urlHostsInput,()->preferences.edit().putString(AUTO_URL_HOSTS_KEY,urlHostsInput.getText().toString()).apply());
         engine.setOnCheckedChangeListener((v,on)->{
             preferences.edit().putBoolean(AUTO_ENABLED_KEY,on).apply();eligible.clear();handled.clear();
-            setAutoSettingsEnabled(on,children,childSwitches,childDescriptions);
+            setAutoSettingsEnabled(on,children,childSwitches,childDescriptions,childInputs);
         });
-        setAutoSettingsEnabled(engine.isChecked(),children,childSwitches,childDescriptions);
+        setAutoSettingsEnabled(engine.isChecked(),children,childSwitches,childDescriptions,childInputs);
 
         android.widget.Switch related=new android.widget.Switch(a);related.setText("エッヂの次スレ検索に関連スレ候補も表示");
+        related.setTag(SettingLinkEntry.KEY_TAG,KEY);
         related.setChecked(preferences.getBoolean(KEY,false));root.addView(related);
         related.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(KEY,on).apply());
         TextView note=new TextView(a);note.setText("次スレ検索を開くと、同じ板・7日以内に作成された新しいスレから、共通語を含む候補も探します。板一覧から元スレが消えている場合は「関連・次スレ候補」と表示します。候補は推測で、自動移動しません。");note.setTextSize(13);root.addView(note);
+    }
+    private static int urlThreshold(SharedPreferences preferences){
+        if(preferences==null)return DEFAULT_URL_THRESHOLD;
+        return RelatedThreadRules.urlSearchThreshold(preferences.getInt(AUTO_URL_THRESHOLD_KEY,DEFAULT_URL_THRESHOLD));
+    }
+    private static boolean urlHostAllowed(SharedPreferences preferences,RelatedThreadRules.Source source,String rawUrl){
+        if(preferences==null||source==null)return false;
+        return RelatedThreadRules.urlSearchHostAllowed(preferences.getString(AUTO_URL_HOSTS_KEY,DEFAULT_URL_HOSTS),source,rawUrl);
     }
     private static TextView addSettingDescription(android.widget.LinearLayout parent,Activity activity,String text){
         TextView note=new TextView(activity);note.setText(text);note.setTextSize(13);
@@ -97,13 +142,17 @@ public final class RelatedThreads {
         note.setPadding(horizontal,0,horizontal,(int)(8*activity.getResources().getDisplayMetrics().density));
         parent.addView(note,new android.widget.LinearLayout.LayoutParams(-1,-2));return note;
     }
-    private static void setAutoSettingsEnabled(boolean enabled,android.widget.LinearLayout container,List<android.widget.Switch> switches,List<TextView> descriptions){
+    private static void setAutoSettingsEnabled(boolean enabled,android.widget.LinearLayout container,List<android.widget.Switch> switches,List<TextView> descriptions,List<EditText> inputs){
         container.setEnabled(enabled);
         for(android.widget.Switch setting:switches){
             setting.setEnabled(enabled);setting.setClickable(enabled);setting.setFocusable(enabled);
             setting.setFocusableInTouchMode(enabled);setting.setAlpha(enabled?1f:.45f);
         }
         for(TextView description:descriptions){description.setEnabled(enabled);description.setAlpha(enabled?1f:.45f);}
+        for(EditText input:inputs){
+            input.setEnabled(enabled);input.setFocusable(enabled);
+            input.setFocusableInTouchMode(enabled);input.setAlpha(enabled?1f:.45f);
+        }
     }
     public static void onSearch(Object fragment){
         Activity a=Haiagaru.toolbarActivity(fragment);
@@ -210,26 +259,42 @@ public final class RelatedThreads {
                 int count=((Number)call(adapter,legacy?"getCount":"getItemCount",new Class<?>[0])).intValue();
                 java.lang.reflect.Method item=legacy?adapter.getClass().getMethod("getItem",int.class):findResponseItem(adapter);
                 item.setAccessible(true);
-                RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(owner));
-Object newestId=null,newestNumber=null;boolean haveNewest=false;
-for(int i=count-1;i>=Math.max(0,count-80);i--){
-    Object response=responseModel(item.invoke(adapter,i));
-    if(response==null)continue;
-    Object id=ResponseArchiveEntry.field(response,"j");
-    Object number=ResponseArchiveEntry.field(response,"l");
-    if(number==null)number=ResponseArchiveEntry.field(response,"o");
-    if(number==null)number=ResponseArchiveEntry.field(response,"p");
-    if(!haveNewest){newestId=id;newestNumber=number;haveNewest=true;}
-    if(number instanceof Number&&((Number)number).intValue()<950)break;
-    if(tryOpenNextThreadUrl(activity,owner,source,response,number)){
-        endDetected=true;close();   // 繰り返し発火を防ぐ
-        return;
-    }
-}
-if(!haveNewest)return;
-boolean overflow=activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)
-        &&isThreadLimitReached(source,newestId,newestNumber);
-if(overflow){ /* 既存の処理(id→newestId, number→newestNumber) */ }
+                String rawUrl=responseUrl(owner);
+                RelatedThreadRules.Source source=RelatedThreadRules.source(rawUrl);
+                SharedPreferences prefs=activity.getSharedPreferences(PREFS,0);
+                int threshold=urlThreshold(prefs);
+                boolean watchUrl=prefs.getBoolean(AUTO_ENABLED_KEY,false)
+                        &&prefs.getBoolean(AUTO_URL_KEY,false)
+                        &&urlHostAllowed(prefs,source,rawUrl);
+                Object newestId=null,newestNumber=null;boolean haveNewest=false;
+                for(int i=count-1;i>=0;i--){
+                    Object response=responseModel(item.invoke(adapter,i));
+                    if(response==null)continue;
+                    Object id=ResponseArchiveEntry.field(response,"j");
+                    Object number=ResponseArchiveEntry.field(response,"l");
+                    if(number==null)number=ResponseArchiveEntry.field(response,"o");
+                    if(number==null)number=ResponseArchiveEntry.field(response,"p");
+                    if(!haveNewest){newestId=id;newestNumber=number;haveNewest=true;}
+                    if(!watchUrl)break;
+                    if(number instanceof Number&&((Number)number).intValue()<threshold)break;
+                    if(tryOpenNextThreadUrl(activity,owner,source,response,number,threshold,rawUrl)){
+                        endDetected=true;close();
+                        return;
+                    }
+                }
+                if(!haveNewest)return;
+                boolean overflow=prefs.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)
+                        &&isThreadLimitReached(source,newestId,newestNumber);
+                if(overflow){
+                    endDetected=true;
+                    close();
+                    boolean ready=recordEndSignal(owner,AUTO_LIMIT_SIGNAL_KEY);
+                    String detected=source!=null&&source.shitaraba
+                            ?"したらば上限到達（上限="+SHITARABA_LIMITS.getOrDefault(source.board,0)+", レス="+newestNumber+"）"
+                            :"1000レス到達（ID="+newestId+", レス="+newestNumber+"）";
+                    toastTest(activity,detected+(ready?"・次スレ検索開始":"・検索停止: "+endSignalBlockReason(activity,owner,AUTO_LIMIT_SIGNAL_KEY,source)));
+                    if(ready)searchFromFragment(owner,true);
+                }
             }catch(Exception error){android.util.Log.w("Haiagaru","226 thread-end check unavailable",error);}
         }
         @Override public void onViewAttachedToWindow(View view){schedule();}
@@ -246,30 +311,33 @@ if(overflow){ /* 既存の処理(id→newestId, number→newestNumber) */ }
         method.setAccessible(true);
         return method.invoke(target,arguments);
     }
-    private static boolean tryOpenNextThreadUrl(Activity activity,Object fragment,RelatedThreadRules.Source current,Object response,Object number){
+    private static boolean tryOpenNextThreadUrl(Activity activity,Object fragment,RelatedThreadRules.Source current,Object response,Object number,int threshold,String rawUrl){
         if(activity==null||current==null||number==null)return false;
         try{
-            if(!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false)
-                    ||!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_URL_KEY,false)
-                    ||((Number)number).intValue()<950)return false;
+            SharedPreferences prefs=activity.getSharedPreferences(PREFS,0);
+            if(!prefs.getBoolean(AUTO_ENABLED_KEY,false)
+                    ||!prefs.getBoolean(AUTO_URL_KEY,false)
+                    ||((Number)number).intValue()<threshold
+                    ||!urlHostAllowed(prefs,current,rawUrl))return false;
             String body=null;
             for(String field:new String[]{"d","h","c"}){
                 Object value=ResponseArchiveEntry.field(response,field);
                 if(value instanceof CharSequence){body=value.toString();if(!body.isEmpty())break;}
             }
-            if(body==null)return false;
+            if(body==null||!body.contains("http"))return false;
             String searchable=body+" "+Html.fromHtml(body,Html.FROM_HTML_MODE_LEGACY).toString();
-            Matcher matcher=Pattern.compile("https?://[^\\s<>\\\"']+").matcher(searchable);
+            Matcher matcher=Pattern.compile("https?://[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]+").matcher(searchable);
             while(matcher.find()){
-                String candidate=matcher.group().replaceAll("[.,)\\]】>]+$","");
-                RelatedThreadRules.Source next=RelatedThreadRules.source(candidate);
-                if(next==null||next.id<=current.id||!next.board.equals(current.board)||!next.origin.equals(current.origin))continue;
+                String candidate=matcher.group().replaceAll("[.,)\\]】>」』、。]+$","");
+                RelatedThreadRules.Source next=RelatedThreadRules.candidateSource(candidate,current);
+                if(next==null||next.id<=current.id||!RelatedThreadRules.sameBoardSite(current,next))continue;
                 String key=current.board+"/"+current.id;
                 eligible.add(key);
+                toastTest(activity,"次スレURL検知（レス"+number+"）・次スレ検索開始");
                 searchFromFragment(fragment,true);
                 return true;
             }
-        }catch(Exception error){android.util.Log.w("Haiagaru","950+ next-thread URL detection failed",error);}
+        }catch(Exception error){android.util.Log.w("Haiagaru","Threshold next-thread URL detection failed",error);}
         return false;
     }
     private static boolean recordEndSignal(Object fragment,String signalKey){
@@ -435,11 +503,22 @@ if(overflow){ /* 既存の処理(id→newestId, number→newestNumber) */ }
             String signalKey=postingErrorSignal(normalized);
             if(signalKey==null){toastTest("書き込みエラー検知: hook到達・終了条件外");return;}
             boolean ready=recordEndSignal(fragment,signalKey);
-            // This hook runs while ChMate is still handling the failed post. Do not
-            // open the search UI here; the dialog-dismiss hook starts it after the
-            // user closes the error and the editor has returned to the reader.
             toastTest("書き込みエラー検知: "+(signalKey.equals(AUTO_LIMIT_SIGNAL_KEY)?"上限レス数":"スレッドストッパー")
-                    +(ready?"・エラー画面を閉じた後に検索":"・設定OFFまたはDAT落ち対象外"));
+                    +(ready?"・エラー画面を閉じて検索":"・設定OFFまたはDAT落ち対象外"));
+            if(ready){
+                Activity ownerActivity=Haiagaru.toolbarActivity(owner);
+                WeakReference<Object> targetRef=new WeakReference<>(fragment);
+                MAIN.postDelayed(()->{
+                    if(ownerActivity!=null){
+                        if(PENDING_POSTING_ERRORS.containsKey(ownerActivity))return;
+                        Long handledAt=HANDLED_POSTING_ERROR_DIALOGS.get(ownerActivity);
+                        if(handledAt!=null&&android.os.SystemClock.elapsedRealtime()-handledAt<2000L)return;
+                        finishPostingEditorActivity(ownerActivity);
+                    }
+                    Object current=targetRef.get();
+                    if(current!=null)MAIN.postDelayed(()->searchWhenVisible(current,20),400);
+                },450);
+            }
         }catch(Exception error){android.util.Log.w("Haiagaru","Post-error next-thread context unavailable",error);toastTest("書き込みエラー検知: hook到達・スレ判定失敗");}
     }
     private static Object responseForOwner(Object owner){
@@ -517,36 +596,68 @@ if(overflow){ /* 既存の処理(id→newestId, number→newestNumber) */ }
         toastTest("スレ終了エラーを検知: エラー画面を閉じた後に検索");
         return cleaned;
     }
-    /** Attach to the real AlertDialog returned by AlertDialog.Builder.show(). */
+    /** Automatically cancel/close the posting-error dialog, close the editor, and search. */
     public static void onPostingErrorDialogShown(Dialog dialog){
         if(dialog==null)return;
         Activity activity=dialogActivity(dialog);
-        WeakReference<Object> response=activity==null?null:PENDING_POSTING_ERRORS.remove(activity);
+        WeakReference<Object> found=activity==null?null:PENDING_POSTING_ERRORS.remove(activity);
+        final WeakReference<Object> response=found!=null?found:PENDING_POSTING_ERRORS.remove(dialog);
         // The text hook receives the Builder, while show() returns the Dialog.
         if(response==null)return;
-        try{
-            final boolean[] cancelSelected={false};
-            if(dialog instanceof AlertDialog){
-                Button cancel=((AlertDialog)dialog).getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
-                if(cancel!=null)cancel.setOnTouchListener((view,event)->{
-                    if(event.getAction()==android.view.MotionEvent.ACTION_UP&&isCancelAction(cancel.getText()))cancelSelected[0]=true;
-                    return false;
-                });
-            }
-            dialog.setOnCancelListener(ignored->cancelSelected[0]=true);
-            dialog.setOnDismissListener(dismissed->MAIN.postDelayed(()->{
-                if(!cancelSelected[0])return;
+        if(activity!=null)HANDLED_POSTING_ERROR_DIALOGS.put(activity,android.os.SystemClock.elapsedRealtime());
+        toastTest("スレ終了エラー画面を自動で閉じて検索します");
+        MAIN.postDelayed(()->{
+            try{
+                if(dialog.isShowing()){
+                    boolean clicked=clickCancelButton(dialog);
+                    if(!clicked||dialog.isShowing()){
+                        try{dialog.cancel();}catch(Exception ignored){}
+                    }
+                    if(dialog.isShowing()){
+                        try{dialog.dismiss();}catch(Exception ignored){}
+                    }
+                }
+            }catch(Exception error){android.util.Log.w("Haiagaru","Could not auto-cancel posting-error dialog",error);}
+            MAIN.postDelayed(()->{
                 finishPostingEditor(dialog);
                 MAIN.postDelayed(()->{Object current=response.get();if(current!=null)searchWhenVisible(current,20);},400);
-            },250));
-            toastTest("スレストエラー画面の閉じる操作を待機中");
-        }catch(Exception error){android.util.Log.w("Haiagaru","Could not observe posting-error dialog",error);}
+            },250);
+        },150);
+    }
+    private static boolean clickCancelButton(Dialog dialog){
+        try{
+            java.lang.reflect.Method getButton=dialog.getClass().getMethod("getButton",int.class);
+            int[] buttons={android.content.DialogInterface.BUTTON_NEGATIVE,android.content.DialogInterface.BUTTON_NEUTRAL,android.content.DialogInterface.BUTTON_POSITIVE};
+            for(int which:buttons){
+                Object btnObj=getButton.invoke(dialog,which);
+                if(!(btnObj instanceof Button))continue;
+                Button btn=(Button)btnObj;
+                if(btn.getVisibility()==View.VISIBLE&&btn.isEnabled()&&isCancelAction(btn.getText())){
+                    btn.performClick();
+                    return true;
+                }
+            }
+            // If there is only a single visible button (e.g., "OK"), click it to close.
+            Button singleVisible=null;int visibleCount=0;
+            for(int which:buttons){
+                Object btnObj=getButton.invoke(dialog,which);
+                if(btnObj instanceof Button){
+                    Button btn=(Button)btnObj;
+                    if(btn.getVisibility()==View.VISIBLE&&btn.isEnabled()){singleVisible=btn;visibleCount++;}
+                }
+            }
+            if(visibleCount==1&&singleVisible!=null){
+                singleVisible.performClick();
+                return true;
+            }
+        }catch(Exception ignored){}
+        return false;
     }
     private static boolean isCancelAction(CharSequence label){
         if(label==null)return false;
         String text=java.text.Normalizer.normalize(label.toString(),java.text.Normalizer.Form.NFKC)
                 .toLowerCase(Locale.ROOT).replaceAll("\\s+","");
-        return text.contains("キャンセル")||text.equals("閉じる")||text.equals("cancel")||text.equals("close");
+        return text.contains("キャンセル")||text.equals("閉じる")||text.equals("戻る")||text.equals("cancel")||text.equals("close");
     }
     private static String postingErrorSignal(String normalizedText){
         if(normalizedText==null)return null;
@@ -624,8 +735,11 @@ if(overflow){ /* 既存の処理(id→newestId, number→newestNumber) */ }
         try{activity.onBackPressed();}catch(Exception error){android.util.Log.w("Haiagaru","Could not close posting editor after end error",error);}
     }
     private static void finishPostingEditor(Object dialog){
-        Activity activity=dialogActivity(dialog);
+        finishPostingEditorActivity(dialogActivity(dialog));
+    }
+    private static void finishPostingEditorActivity(Activity activity){
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
+        if(!activity.getClass().getName().contains("ResEdit"))return;
         try{activity.finish();}catch(Exception error){android.util.Log.w("Haiagaru","Could not finish posting editor after end error",error);}
     }
     private static void searchWhenVisible(Object fragment,int retries){

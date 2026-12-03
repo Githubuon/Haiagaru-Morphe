@@ -22,6 +22,52 @@ public class VerifyRelatedThreadRules {
   check(!RelatedThreadRules.listed(subject,id),"missing source");
   check(RelatedThreadRules.listed(subject+id+".dat<>"+title+" (100)\n",id),"live source");
   check(RelatedThreadRules.candidates("<html>Error</html>",title,id).isEmpty(),"invalid subject");
+
+  String seriesTitle="美味しいラーメンについて語るスレ 10";
+  long t1=id+10,t2=id+20,t3=id+30,t4=id+40;
+  String rankingSubject=
+      t1+".dat<>美味しいラーメンについて語るスレ 12 (10)\n"+
+      t2+".dat<>美味しいラーメンについて語るスレ 11 (10)\n"+
+      t3+".dat<>美味しいラーメンについて語る本スレ (50)\n"+
+      t4+".dat<>美味しいラーメンの麺について (50)\n";
+  var ranked=RelatedThreadRules.automaticCandidates(rankingSubject,seriesTitle,id);
+  check(ranked.size()==4,"all four candidates matched");
+  check(ranked.get(0).id==t2,"closer trailing number 11 beats 12");
+  check(ranked.get(1).id==t1,"exact base 12 beats partial matches");
+  check(ranked.get(2).id==t3,"more matched chars beats fewer matched chars");
+
+  String tieSubject=
+      t1+".dat<>美味しいラーメンについて語るスレ 11 (1)\n"+
+      t2+".dat<>美味しいラーメンについて語るスレ 11 (200)\n"+
+      t3+".dat<>美味しいラーメンについて語るスレ 11 (1)\n";
+  var tieAuto=RelatedThreadRules.automaticCandidates(tieSubject,seriesTitle,id);
+  check(tieAuto.size()==3,"all three tie candidates matched");
+  check(tieAuto.get(0).id==t2,"higher reply count beats 1-post duplicate");
+  check(tieAuto.get(1).id==t1,"same reply count prefers earlier creation time");
+  check(tieAuto.get(2).id==t3,"later same-reply-count thread comes last");
+
+  var edgeSource=RelatedThreadRules.source("https://bbs.eddibb.cc/test/read.cgi/liveedge/"+id+"/");
+  var fiveSource=RelatedThreadRules.source("https://egg.5ch.net/test/read.cgi/android/"+id+"/");
+  var shitaSource=RelatedThreadRules.source("https://jbbs.livedoor.jp/bbs/read.cgi/game/12345/"+id+"/");
+  check(RelatedThreadRules.urlSearchHostAllowed("*",edgeSource,null),"wildcard matches edge");
+  check(RelatedThreadRules.urlSearchHostAllowed("https://bbs.eddibb.cc\n*.5ch.io",edgeSource,null),"https host matches edge");
+  check(RelatedThreadRules.urlSearchHostAllowed("https://bbs.eddibb.cc\n*.5ch.io",fiveSource,"https://egg.5ch.net/test/read.cgi/android/"+id+"/"),"wildcard 5ch matches 5ch.net");
+  check(!RelatedThreadRules.urlSearchHostAllowed("https://bbs.eddibb.cc",fiveSource,"https://egg.5ch.io/test/read.cgi/android/"+id+"/"),"edge-only excludes 5ch");
+  check(RelatedThreadRules.urlSearchHostAllowed("jbbs.shitaraba.net",shitaSource,null),"shitaraba host matches livedoor alias");
+  check(!RelatedThreadRules.urlSearchHostAllowed("",edgeSource,null),"empty host list matches nothing");
+  check(RelatedThreadRules.urlSearchThreshold(900)==900,"custom threshold kept");
+  check(RelatedThreadRules.urlSearchThreshold(0)==950,"invalid low threshold defaults to 950");
+  check(RelatedThreadRules.urlSearchThreshold(10001)==950,"invalid high threshold defaults to 950");
+
+  var itestWithServer=RelatedThreadRules.candidateSource("https://itest.5ch.net/egg/test/read.cgi/android/"+(id+1)+"/",fiveSource);
+  var itestNoServer=RelatedThreadRules.candidateSource("https://itest.5ch.io/test/read.cgi/android/"+(id+2)+"/",fiveSource);
+  var other5chSub=RelatedThreadRules.candidateSource("https://mi.5ch.io/test/read.cgi/android/"+(id+3)+"/",fiveSource);
+  var diffBoard=RelatedThreadRules.candidateSource("https://egg.5ch.io/test/read.cgi/news/"+(id+4)+"/",fiveSource);
+  check(RelatedThreadRules.sameBoardSite(fiveSource,itestWithServer),"itest with server matches 5ch");
+  check(RelatedThreadRules.sameBoardSite(fiveSource,itestNoServer),"itest without server matches 5ch");
+  check(RelatedThreadRules.sameBoardSite(fiveSource,other5chSub),"different 5ch subdomain same board matches");
+  check(!RelatedThreadRules.sameBoardSite(fiveSource,diffBoard),"different board rejected");
+
   System.out.println("PASS "+checks+" related thread rules");
  }
 }
