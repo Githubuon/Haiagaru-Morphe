@@ -1,3 +1,1452 @@
+# Haiagaru 1.0.0 (2026-12-03)
+
+### 修正
+
+242で省略されるicon・text・summaryを191の読み込み前に補い、保存されたID・並び順・表示設定・Intentを保持します。実機Fridaで省略形式が0件となる経路と、補完後に2件を読み込むことを確認しました。
+
+- 5chのワッチョイ検索からHissiへの切替を修正
+
+- add ads-only configuration and improve checker handoff and backup retention
+
+- add Hissi Droid Plus launcher to ChMate 191 toolbar
+
+Compare the native current scale with its fitted baseline rather than the one-to-one minimum. Preserve panning after a user zoom and verify both thumbnails in response 121 plus direct response 122 launches.
+
+- allow vertical swipes through full thread media gallery
+
+- apply remembered share order before showing response menus
+
+- avoid pre-navigation double downloads for new 5ch threads
+
+- BEログインメニューへの画像投稿項目の混入を防止
+
+- resolve plugin artifacts from Maven Central
+
+- avoid stale raw URL and publish revision 15
+
+- make dev prerelease timestamps Manager-compatible
+
+- point default source to Haiagaru 1.5.4
+
+- point dev prerelease source to Haiagaru 1.6.4
+
+- point Morphe prerelease metadata to 1.6.8
+
+- publish 1.5.8 on Morphe prerelease channel
+
+- publish Haiagaru 1.6.6 pre on dev
+
+- refresh Haiagaru 1.5.5 metadata
+
+- refresh Haiagaru 1.5.7 metadata timestamp
+
+- sync prerelease source with Haiagaru 1.5.5
+
+URV ManagerがLocalDateTimeとして解析できるよう、patches-bundle.jsonのcreated_atからタイムゾーン表記を除去する。対応バージョンと1.2.2-r13の配布情報を維持する。
+
+- use LocalDateTime-compatible release timestamps
+
+- use UTC timestamp for 1.6.2 prerelease
+
+- cache optional image moderation assets
+
+- activate 191 abbreviation filters and expose 243 controls
+
+- activate 191 abbreviation filters and expose 243 controls
+
+- add Hissi menu visibility option
+
+- align native thread context and zoom navigation
+
+- apply configurable and unlimited history limits across supported versions
+
+- avoid 226 settings constructor traps
+
+- avoid 226 settings constructor traps
+
+- bound custom toolbar icons and strip outgoing replacement glyphs
+
+- canonicalize backup XML and avoid broad shared NG regex matches
+
+- correct external board dates and disabled providers
+
+Make notification resume entrypoint public, add inclusive calendar date search, distinguish Animanch category boards, support Futaba img/may and Edge thumbnail identities, and add searchable exclusions, size controls, and VPN image retrieval.
+
+- DAT取得開始時の終了済み画面クラッシュを回避
+
+- decouple Hissi settings from native menu toggle
+
+- default shared NG to two reports and migrate existing settings
+
+- distinguish viewer full-response and page copy
+
+- enable ChMate+ compatibility controls
+
+- enable ChMate+ compatibility controls
+
+- encode 191 Talk transport hook with range invoke
+
+- handle Edge reporter symbols and Talk writes
+
+- handle site posting receipts and empty Bakusai mobile pages
+
+- include clicked view details in diagnostics
+
+- isolate MEGA coroutines from ChMate classes
+
+- itestのサーバー付きスレURLを開けるように修正
+
+- keep checker response text readable in dark mode
+
+- keep first non-Talk thread content visible
+
+- keep Hissi response text readable in dark themes
+
+- keep Japanese release notes compatible with older Android [skip ci]
+
+- keep tablet panes during DAT recovery
+
+- log settings failures and bypass archive toast for live DAT
+
+- merge mobile pages and preserve source URLs and paragraphs
+
+- migrate stored 5ch board menu URL
+
+- normalize and deduplicate legacy BE icons in 226
+
+- normalize generic BE icon URLs
+
+- omit Edge reporter IDs when copying thread titles
+
+- open Edge archive from toolbar without attached activity
+
+- parse Bakusai board layouts and restore full Futaba titles
+
+- parse Bakusai recruitment thread lists
+
+- persist settings diagnostics beside crash logs
+
+- persist settings touch diagnostics
+
+- place feature controls in release history and classify native sites
+
+- populate 5ch board menu on fresh installs
+
+- preserve backup response marks and schedule settings
+
+- preserve backup settings across presets and stabilize archive lists [skip ci]
+
+- preserve complete Talk emoji names
+
+Add downloaded shared NG data cleanup, clarify Bakusai source errors, and preserve native board adapter notification counts. Validate native reader regressions on 191, 226 and 242.
+
+- preserve HTTP for active local board gateways
+
+- preserve reply anchors for archived URLs
+
+- preserve response adapter instructions and release 1.6.10 pre
+
+- preserve settings position and repair native reader UI
+
+- preserve Talk joined emoji on Android MS932
+
+- preserve Talk ZWJ emoji sequences
+
+- preserve update history settings links
+
+- prevent MEGA sync crash on Android
+
+- prevent thumbnail overlap and preserve background audio
+
+- read checker mode at viewer launch
+
+- realign legacy response URL spans
+
+- recognize premium BE icons
+
+- recover archived tablet threads on 243
+
+- recover archived tablet threads on 243
+
+- recover archived threads in tablet mode
+
+- recover archived threads in tablet mode
+
+- reduce reporter memory pressure and repair image paging and archived Unicode
+
+- refresh 241 thread after posting
+
+- refresh cellular sockets before posting
+
+- refresh new-response badges after marking all threads read
+
+- register 5ch.io links on 191
+
+- rename refresh history target tab
+
+- repair DAT sharing after package rename
+
+- repair Edge folders and rename Org boards
+
+- respect disabled Hissi viewer
+
+- restore 191 Talk menu and reporter ID editor
+
+- restore category and list thumbnail previews
+
+- restore direct settings dialog click
+
+- restore feature access and clarify release history [skip ci]
+
+- restore quick filter dialog on 191 dev
+
+- restore setting links and improve native search and board rendering
+
+- restore Talk transport and deduplicate legacy BE icons
+
+- retain original challenge forms when reloading auth pages
+
+Refresh the cellular Network and SocketFactory on every mobile-line post, retain the callback lease during the request, retry stale-network failures, and expose a Haiagaru ON/OFF setting. Apply the same protection to ChMate 0.8.10.191 dev and 0.8.10.226 dev, and update the 1.4.7 preview bundle metadata.
+
+- route premium BE icons through icon renderer
+
+- show release notes in Japanese [skip ci]
+
+- stabilize image dismissal and video filtering
+
+- suppress read-response notifications and muted playback focus
+
+- synchronize dialog toggles and archive navigation
+
+- Talk投稿セッションとキー生成を安定化
+
+- Talk旧形式板URLの404を修正
+
+- Talk更新後も書き込み状態を保持
+
+191のタブレット表示でもTalkスレを専用API/DAT取得経路へ渡し、1.2.4までの未公開変更と合わせて1.2.4.r1として準備する。
+
+ChMate 0.8.10.191 devと0.8.10.243 devで、Talk APIのレスをChMateのDATキャッシュへ変換し、署名依存のTalk専用取得経路より先に返す。プレリリース版を1.2.3.r3へ更新する。
+
+- trace settings button touch delivery
+
+- unify whole-thread media navigation across versions
+
+- use native client identity for public Bakusai requests
+
+- use native refresh history rows and restore thumbnail sliders
+
+エッヂの返信画面を離れる際、保存直前の投稿データが空になった場合は、同じスレの入力欄から本文を復元してChMate標準の下書き保存へ渡します。
+
+ギガファイル便は共有ページから実ファイルIDと元のファイル名を取得し、download.phpを.php拡張子のまま保存する問題を修正します。
+
+Fridaの隔離版確認を追加し、実機で191・226・242の復元経路を確認しました。
+
+- CIでMorpheプラグインの公式配布先を参照
+
+- close custom image viewers when paging beyond gallery edges
+
+- collapse settings categories on back
+
+「画面・文字・テーマ」「基本設定・言語」を閉じた状態で開くよう修正します。通常版ChMate連携のエッヂ限定を解除し、2ch互換・したらばの投稿先に対応します。
+
+- complete publication with requested public release wording
+
+- Composeの起動時クラッシュと本体ライブラリとの衝突を修正
+
+- configure viewer control corners and preserve native back gestures
+
+- crash in Android8 and below
+
+下部フィルターの透過を初期OFFへ変更。表示処理・設定画面・設定プロファイルの既定値を統一し、保存済みの選択は維持します。
+
+- defer checker swipe navigation and stabilize archive form scrolling
+
+設定トップのカテゴリ名に水色を残し、下層の項目タイトルと小見出しはテーマの文字色で階層を区別する。
+
+- distribute a separate VPN library ZIP and clarify optional file selection
+
+- enable direct shared NG checkbox actions and default history targets off
+
+- exclude labelled poster IDs from site card URL detection
+
+- execute image rotation directly from native overflow menu
+
+- expose Hissi Droid Plus toolbar action on ChMate 226 and 242
+
+長押しメニューの長い項目名は、通常サイズで収まらないと見込まれる場合に限り、下限を設けて縮める。
+
+226は2行にしても新着通知が省略されるため、標準メニューを2列にして項目名の幅を広げる。
+
+- ignore configured shared NG reporters without client errors
+
+- improve archive navigation video controls and resumed ad visibility
+
+- improve checker search controls and tablet screen restoration
+
+- improve history filtering, GIF controls and archive search
+
+- improve native restore and NG handling for Haiagaru 1.8.1
+
+書き込み画面の異常なIME計測値を補正し、外部板の認証要求を自動検出して認証コードのコピーと認証サイトへの移動を同じダイアログから行えるようにします。設定の親カテゴリ見出しを青色で表示します。
+
+- **Haiagaru設定**：「画面と操作」「リンクカード・Xのプレビュー」の見出しを水色にしました。「画像・動画」「NG・ミュート」など、カテゴリを開いたときの上余白を統一しました。スイッチはオンのときだけ水色になります。
+- **1レス目のNG**：「>>1 レスNGを無効化する」を初期オンにしました。1レス目にもNGを適用したい場合は、Haiagaru設定の「NG・ミュート」でオフにしてからスレを開き直してください。
+
+1レス目NGの設定と一覧への反映は191・226・242の検証用アプリで確認。設定画面の見た目はMi Note 10の242でライト・ダーク両方を確認しました。
+
+Haiagaru設定のトップ、詳細、検索結果の共通枠をダークテーマでも見分けられるようにしました。
+
+- improve theme, filters and native tool tabs
+
+トップと下層で見出しの色を区別する。
+
+- integrate ID date searches and preserve archive improvements
+
+スレタイ長押しの標準一覧に新着通知、エッヂの閲覧認証、更新対象を直接追加する。登録済みの更新対象は解除操作を表示し、3項目は設定から個別に非表示にできる。
+
+- keep release asset configuration valid
+
+- keep release asset configuration valid
+
+- keep search controls and reader position stable
+
+191の長押しメニューでも項目名が収まらなければ最大2行まで折り返す。
+
+- link VPN v2 to published prerelease asset
+
+- make automatic NG exclusion action follow toolbar settings
+
+- mix cached search responses by posting time across threads
+
+新着通知、閲覧認証、更新対象の操作を191の標準タイトル長押しメニュー内へ移す。別パッケージ検証の導入台帳も記録する。
+
+- 設定名「chtoio」を「5ch.netのリンクを5ch.ioに変換」に変更しました。保存済みの値と旧名の設定リンクを引き継ぎます。
+- 最低限構成の「おすすめプリセット」「広告削除だけのプリセット」の両方で、5ch.netから5ch.ioへの変換をONにします。以前OFFにしていてもプリセット適用時に有効になります。説明・README・設定ガイドも更新しました。
+- サムネイル取得後の位置補正では、再レイアウトが終わるまで補正途中のフレームを描画しないようにしました。メディア補正と191の起動時補正、Xプレビューの補正が重なって動くことを避けます。
+
+226のスレ内フィルターを変更できないとの報告は、今回の端末テストでは原因を特定できていません。修正済みとは扱っていません。
+
+確認範囲：Mi Note 10（Android 11）の隔離191・226・242で、プリセットと模擬サムネイル更新の位置補正を各25項目、ネイティブサムネイルを110／110／106項目確認しました。新規クラッシュログはありません。位置補正は行の高さ変更によるテストで、報告された実メディア・端末の全条件を再現したものではありません。
+
+- only add NG action button for registered conditions [skip ci]
+
+- open older current-server thread links before fetching DAT
+
+191の更新対象・新着通知・閲覧認証を同じ書式のボタンとして標準2列に組み込み、別枠を撤去する。
+
+- preserve board backups and recover pinned filters and shared NG choices
+
+- preserve full thread gallery from thumbnails and refine video controls
+
+- preserve native image viewer dismiss gestures during gallery navigation
+
+- preserve portable backup settings and omit local build metadata [skip ci]
+
+- preserve preview layout and integrate viewer and authentication improvements
+
+- preserve thread delete arguments during NG cleanup
+
+- preserve thumbnails and separate long-press NG settings [skip ci]
+
+- prevent archive crash and heavy default DAT refresh
+
+- prevent thread and image crashes and restore archive search scrolling
+
+- prevent thread resume verifier crashes across supported ChMate versions
+
+- publish Android-compatible bundle
+
+- reconcile restored DAT counts and reduce attachment URL overhead
+
+- redraw shared NG choices and manage thread watch lifetimes
+
+- reduce 191 patrol stalls and improve mixed media viewers
+
+- reduce dense anchor text decoration cost
+
+- reduce hidden NG unread count overhead
+
+設定の入力値とエラー表示をComposeへ反映し、リンクカード除外リストの「初期値」操作が画面に反映されない問題を修正しました。
+
+- HOMEの並び替えダイアログで、☆／ピン留めを押しても表示がすぐ切り替わらない問題を修正しました。アイコンと行の位置を操作直後に更新します。
+- ドラッグ・アクセシビリティの上下移動でも、同じ更新処理で一覧を反映します。
+- 「保存」で確定、「キャンセル」で取り消す動作、標準順へ戻す操作、ローカル／MEGAバックアップの保存形式は維持します。
+- 原因は、変更されたJava側の一覧・ピン状態をCompose側が同じオブジェクトと判定し、再描画を省略する経路でした。表示更新番号を引き継ぎ、行名とピン状態を更新時の値として渡すようにしました。
+- Kotlin／Javaコンパイル成功。最新版の実機機能確認は、利用者側で行うご指示に従っています。
+
+- refresh selected threads from gestures and add history target tab
+
+- refresh unread toolbar counts on ChMate 241 and 242
+
+- reject stylesheet URLs as external board authentication pages
+
+Reject private-use Unicode regex ranges across native ID, name, and word registrations, enforce six code points for new NG words, and migrate unsafe stored patterns. Keep existing shorter words and short IDs/names intact. Route Eddi archive links through ChMate and constrain tablet bottom filters to the response pane.
+
+ふたば・爆サイ・あにまんのスレ情報で未来年になる日付、削除済みスレの板名と板への戻り先を修正。191・226・242を検証済み。提示のあにまん実URLはHTTP 403のためライブ照合未確認。
+
+- release Haiagaru 1.11.1 crash and archive search hotfix
+
+- release Haiagaru 1.11.2 optional asset selection hotfix
+
+- release immediate pin updates in HOME ordering
+
+191では3項目を標準2列に統合。226は2列と最大2行の折り返しで項目名の省略を改善。両版をMi Note 10で表示確認した。
+
+- release notification preview and native settings stability fixes
+
+- Android用MPPへ差し替え
+
+- dev配布もAndroid用MPPへ更新
+
+## 今回の変更
+
+- **ジェスチャーからフィルターを表示**：ChMate本体のジェスチャー設定に「フィルター」を追加。人気レス・画像・動画などのフィルターパネルをジェスチャーから開けるようにしました。
+- **全板検索の対象を拡張**：HOMEの「全板から検索」に、有効な外部板とbbspinkを含めました。高速モードは取得済み一覧を端末内で検索し、追加通信を行いません。最新モードは未取得の板や新しいスレを含めるため、対象板の一覧を取得します。
+- **検索説明の文字切れを修正**：高速・最新の違いと通信内容が検索画面で最後まで読めるようにしました。
+- **履歴ポップアップの名称を変更**：対象タブを「更新対象」に変更しました。
+- **Morpheの公開文を日本語化**：1.27.3形式の累積差分・追加ファイル・謝辞・支援案内を含むリリースメモを生成し、Morpheが取得するbundle JSONへ反映します。
+
+## 安定版1.24.1からの全差分
+
+### 追加機能一覧
+
+#### 1.25.0
+
+- **外部掲示板**：爆サイ・ふたば・あにまんをChMate標準の掲示板設定・板一覧・スレ一覧・レス表示へ追加。サイト別の板一覧、検索して板を追加する操作、板・スレURLの手動登録に対応しました。
+- **外部掲示板**：外部板の元URLを開く・コピーする操作を追加。アプリ内のURLを共有時に元サイトのURLへ戻し、あにまんのスレ／レス指定URLとカテゴリ判定を改善しました。
+- **外部掲示板**：爆サイ・ふたばの板別スレ一覧表示件数を1～500件で設定できるようにしました。爆サイの公開ページ取得時のアプリ識別情報とモバイルページの補完取得を修正しました。
+- **外部掲示板**：外部板のスレ作成日時と勢いを表示。スレ情報ポップアップの日付が2263年などになる問題を修正しました。
+- **外部掲示板**：エッヂを標準の掲示板設定へ追加。エッヂの板ページを単一板のメニューとして扱い、スレタイトルやJavaScriptが板名・カテゴリになる問題を修正しました。
+- **画像・動画**：スレ一覧にスレ冒頭の画像・動画サムネイルを表示する設定を追加。初期OFF、サイズ24～96dp、1スレ最大1～4枚、表示しない板の検索・選択に対応します。
+- **画像・動画**：画像取得のレート制限対象を任意ドメインで追加・削除可能にしました。対象へのサムネイル取得間隔、HTTP 429時の待機、キャッシュの再利用を改善しました。
+- **画像・動画**：専用動画ビューアの横画面でシステムバーを隠す設定を追加。動画・GIFの保存操作、文字・絵文字の表示、プレビューと分割サムネイルを改善しました。
+- **NG・文字列置換**：登録画像と一致するレスを通常の「あぼーん」として表示する機能を追加。画像の複数選択、画像URLからの追加、4段階の判定レベル、一致枚数1～10枚を設定できます。
+- **NG・文字列置換**：ChMateがコピペ省略と判定したレスを透明あぼーんにする独立した設定を追加しました。
+- **NG・文字列置換**：ReplaceTxtの正規表現置換に対応。通常置換の大小文字切替、`<rx>`／`<rx2>`、キャプチャ参照を使えます。表示本文の置換と、保存DAT・投稿本文の処理を分離しました。
+- **NG・文字列置換**：共有NGの受信条件を端末内で編集可能にし、固定ラベルや広すぎる正規表現による誤判定を抑えました。取得済み共有NGデータの整理を追加しました。
+- **検索・記者ID**：記者ID・スレ名を開始日／終了日の範囲で検索する機能を追加。日付の範囲・カレンダー・前半4文字／後半4文字の切替と、元の記者IDの保持を改善しました。
+- **検索・記者ID**：kenmo.orgの記者IDを板ごとに保存・復元。エッヂの情報と混ざらないようにし、記者IDだけをNGへ登録する操作に対応しました。
+- **履歴・新着通知・投稿**：履歴ポップアップに更新「対象」タブと新着レス数を追加。左右フリック・タブ色・星ランク色・小さな板名・長押しメニューを、標準のスレ履歴と揃えました。
+- **履歴・新着通知・投稿**：IP表示スレへの投稿前確認をWi-Fi／モバイル回線別に設定可能にしました。
+- **設定・保存・共有**：本文中の「Haiagaru.設定.…」をタップして該当設定を開く・切り替える機能と、設定リンクの作成・確認画面を追加。191を含む対応版でリンク操作を修正しました。
+- **設定・保存・共有**：基本設定に機能のオン／オフと更新履歴の画面を追加。リリース時のCHANGELOGをアプリへ自動反映するようにしました。
+
+#### 1.26.0
+
+- **設定・板一覧・更新履歴**：kenmo.orgのBBSMENUを標準の掲示板設定へ追加。メニューに含まれる00c.orgの板も取得対象です。
+
+#### 1.27.0
+
+- **設定・検索・更新履歴**：設定検索の別表記対応と、GitHubからの更新履歴取得・安定版／開発版の表示切替を追加。設定トップの「バックアップ・機種変更」の次に「Haiagaru更新履歴」を配置しました。
+
+#### 1.28.0
+
+- **画像・保存**：保存画像からの表示復元を追加。既定の保存先に加えて検索フォルダを指定でき、対応情報がない画像は手動で関連付けられます。
+- **検索・記者ID**：ﾜｯﾁｮｲの長押しに「上4桁をコピー」「下4桁をコピー」を追加しました。
+- **検索・外部掲示板**：外部板を含む全板検索で「高速」「最新」を選べるようにしました。高速モードは取得済み一覧を端末内で検索し、最新モードは対象板の一覧を取得します。
+
+#### 1.29.0
+
+- **ジェスチャー・画像・動画**：ChMate本体のジェスチャー設定にフィルターを追加し、人気レス・画像・動画などのフィルターパネルをジェスチャーで開けるようにしました。
+- **検索・外部掲示板**：HOMEの全板検索に有効な外部板とbbspinkを含めました。高速検索は保存済み一覧だけを使い、最新検索は板一覧を取得します。
+### 変更・修正した機能一覧
+
+#### 1.25.0
+
+- **外部掲示板**：各サイトのページ送り、本文・レス番号・タイトル・画像の変換を改善。爆サイのPC／モバイル／求人形式と関連ニュース一覧、ふたばの長いスレタイトル、あにまんのモバイル形式・複数ページに対応しました。
+- **外部掲示板**：外部板の投稿結果・確認画面・返信後の画面終了を改善。失敗した下書きを保持し、元サイトの認証案内・空のページ・取得エラーを扱う処理を修正しました。
+- **外部掲示板**：あにまんのYouTube・Xリンクカード、過去ログ画像、元画像URL、段落・空行、被返信リンクの扱いを修正。家庭用ゲーム板を補完し、板名を「家庭用ゲーム」に修正しました。
+- **外部掲示板**：「使用する」がOFFのサイトを板一覧へ追加しないよう修正。ローカルの外部板ゲートウェイがHTTPSへ誤変換される問題と、板一覧の更新通知・読み込みを修正しました。
+- **画像・動画**：あにまんのカテゴリ、ふたばのimg／may、エッヂ、5chのサムネイル取得と板の識別を改善。サムネイル設定のサイズ・枚数バーが操作できない問題と、スレタイへの画像の重なりを修正しました。
+- **画像・動画**：UA変更時のCatbox画像、ImgurアルバムURLの拡張子付き形式、リンク先の画像プレビュー取得を修正。画像取得用VPN経路にも対応しました。
+- **画像・動画**：標準画像プレビューの左右移動を改善。242では通常画像のページ移動を標準pagerで処理し、全レスのメディア移動・GIF・動画との混在表示を調整しました。
+- **画像・動画**：ミュート中の動画・GIFやサムネイル取得で、他アプリのバックグラウンド音声を止める問題を修正しました。
+- **NG・文字列置換**：登録画像NGのステータスバーとの重なりとスイッチ操作を修正。SAFの保存先設定がなくてもURLから画像を登録できます。後方のレスも判定対象にする処理を改善しました。
+- **NG・文字列置換**：共有NGサーバーの応答待機と受信タイムアウト時の再試行を改善。審査の重複実行を防ぎ、確定済み配信データの再利用を改善しました。
+- **検索・記者ID**：記者IDをレスメニュー／NG Threadsに表示する設定と、板のスレ一覧に表示する設定を分けました。開始日・終了日の不要なA／B表記を削除しました。
+- **検索・記者ID**：スレ内検索で、ワッチョイの閉じ括弧を含む指定に対応。検索対象の本文・名前・ID・ワッチョイと、ヘッダー日時の除外を調整しました。
+- **検索・記者ID**：記者ID付き履歴の保存を変更分のまとめ書きへ移し、再表示時のメモリ使用・大量の設定保存を抑えました。
+- **履歴・新着通知・投稿**：登録スレの新着通知、投稿後の自動監視、返信限定通知、監視期限、停止・再開・登録一覧を改善。2時間／3時間／任意の期限指定、したらば、通知から対象レスへ移動する処理にも対応しました。
+- **履歴・新着通知・投稿**：監視で必要な新着DATを取得し、既読になったレスとChMate標準の返信通知との重複通知を抑えました。191の投稿後更新と通知からの復帰を修正しました。
+- **履歴・新着通知・投稿**：更新ボタン長押しによる既読スレ削除を切替可能にし、スレが多い場合に削除ボタンが見えなくなる問題を修正しました。
+- **履歴・新着通知・投稿**：HOME更新時に閲覧位置を保持し、スクロール位置のリセットと板一覧の更新処理を修正しました。
+- **履歴・新着通知・投稿**：投稿時の文字化け記号や数値参照の扱いを修正し、下書き・本文の他の部分を保持するよう調整しました。
+- **設定・保存・共有**：ツールバー画像の大きさを制限して内蔵アイコンを調整。導入時の既定画像とアプリ内で変更した画像の扱いを修正しました。
+- **設定・保存・共有**：バックアップXMLの形式を統一して復元処理を修正。過去ログ取得時に絵文字・補助漢字・特殊文字が欠落する問題を修正しました。
+- **設定・保存・共有**：パッケージ名を変更したChMateで「datで共有」を選ぶとクラッシュする問題を修正しました。
+- **設定・保存・共有**：README・設定リンク一覧・外部板・文字列置換・動画・通知などの個別ガイドを更新しました。
+
+#### 1.26.0
+
+- **設定・板一覧・更新履歴**：エッヂの板一覧を公開ページから直接取得する方式に変更しました。
+- **設定・板一覧・更新履歴**：エッヂ・けんも板・爆サイ・ふたば・あにまんは未設定時に初期ON。保存済みのサイト別OFF設定は引き継ぎます。
+- **設定・板一覧・更新履歴**：更新履歴の機能スイッチをそれぞれの設定カテゴリにも配置。画像NG、文字列置換、記者ID検索、動画の横画面表示などを同じ値で切り替えられるようにしました。
+- **設定・板一覧・更新履歴**：スレ一覧サムネイルの設定を「画像・動画」へ移し、更新履歴を見出し・箇条書き・リンク付きで表示するよう改善しました。
+
+#### 1.27.0
+
+- **設定・検索・更新履歴**：Morpheの更新履歴を、この1.24.1以降の安定版差分一覧へ更新しました。
+- **スレ内検索**：「(ﾜｯﾁｮｲ abcd-EF12)」「(ﾜｯﾁｮｲ abcd」の検索で共通の「ﾜｯﾁｮｲ」だけに一致する問題を修正。識別文字列を含む条件すべてへ一致するレスに絞り、閉じ括弧と部分指定も扱います。
+- **更新履歴の表示**：更新履歴をバージョン単位で開閉できる表示へ変更。安定版を初期表示し、謝辞・配布案内の繰り返しを省いて、見出し・箇条書き・リンク・段落を読みやすくしました。
+
+#### 1.27.1
+
+- **エッヂの板一覧**：見出しと板リンクを同じ行に出力してカテゴリが欠ける問題を修正。「無題」や空のカテゴリを「エッヂ」へ補正し、既存の板ID・ログを保持します。
+- **オルグ板の表示名**：kenmo.org／00c.orgの標準掲示板設定・サイト別グループを「オルグ板」に統一。旧名の設定リンクと、ドメイン名からの設定検索にも対応します。
+
+- **共有NGの必要な報告数**：初期値を2に変更。現在1の設定は一度だけ2へ移行し、2以上の設定は保持します。移行後は手動で1にも変更できます。
+
+#### 1.27.3
+
+- **更新履歴の配置・設定**：Haiagaru設定トップの共有・読み込みボタンより上へ移動。一括の機能オン・オフ欄を廃止し、追加・拡充されたバージョンの詳細内に、その版の設定スイッチと設定ボタンを表示します。
+- **エッヂ・オルグ板の分類**：ChMate内部のHTTP形式の板IDも認識し、爆サイ・ふたば・あにまんと同じ標準のサイト別項目へ分類。「その他」に入る問題を修正しました。
+
+- **更新内容の日本語化**：MorpheとGitHubの公開文を日本語の説明に統一。アプリ内では過去の英語のコミット説明も日本語で表示し、コミットへのリンクは保持します。
+
+#### 1.28.0
+
+- **書き込み・履歴**：242 devで書き込みダイアログが画面外へ移動して背景だけが見える不具合と、履歴ポップアップを開くたびに入る並べ替えアニメーションを修正しました。
+- **外部掲示板**：外部板をOFFに戻した際、登録済みの板が「その他」の件数に残る問題、あにまんのarc/img画像、URLからのスレ表示、スレ情報ポップアップの日時処理を修正しました。
+- **設定・更新履歴**：Haiagaru設定トップの重複した「追加された機能をすべて見る」ボタンを削除し、更新履歴内の入口にまとめました。
+
+#### 1.29.0
+
+- **検索説明**：全板検索の高速・最新モードの説明が文字切れする問題を修正しました。
+
+#### 1.29.1
+
+- **履歴ポップアップ**：「対象」タブを「更新対象」へ変更しました。
+## 追加ファイル
+
+Image NG・画像取得専用VPNをパッチ時に選ぶ場合は、Assetsの `haiagaru-image-ng.zip` ／ `haiagaru-image-vpn-v2.zip` を展開せず指定してください。これらのパッチを使わない場合、追加ファイルは不要です。
+
+## 謝辞
+
+ご支援いただいている皆様、ありがとうございます。README掲載の支援者の皆様へ感謝申し上げます。
+
+- yujirox 様
+- ﾜｯﾁｮｲ 8f01-uDul 様
+- toya0717 様
+- MUMEI 様
+- タケヨシキ 様
+- 無名 様
+
+今回のご報告・動作確認・連携へのご協力にも感謝します。
+
+- ｵｲｺﾗﾐﾈｵ 様
+- Red Frame X 様
+- ﾜｯﾁｮｲ 3f3c-gNc7 様
+- chikuwadon 様（外部チェッカーとの連携をご快諾いただき、ありがとうございます）
+- rikunode 様（226／242のDroid＋ツールバー対応）
+
+## 開発継続へのご支援のお願い
+
+開発の継続を応援していただける場合は、よろしければ[GitHubのStar](https://github.com/areteruhiro/Haiagaru-Morphe)だけでもお願いします。励みになります。さらにご支援いただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_FSEj08sDQx0enogO)
+
+皆様からのご報告・検証・ご支援が開発の励みになっています。
+
+- update dev bundle metadata to 1.6.0
+
+- update dev prerelease bundles to 1.4.10
+
+- use cache-safe bundle source URLs
+
+- プレ版の配布メタデータを1.4.4へ更新
+
+- プレ版の配布先を1.4.5へ更新
+
+- プレ版の配布時刻をUTCへ補正
+
+- 旧時刻キャッシュを更新対象化
+
+- 旧時刻キャッシュを更新対象化
+
+- 正式版の配布時刻をUTCへ補正
+
+- remove timezone suffix from patches-bundle-1.9.0.json metadata
+
+- remove timezone suffix from patches-bundle-1.9.0.json metadata
+
+- remove timezone suffix from patches-bundle-1.9.0.json metadata
+
+- remove timezone suffix from patches-bundle-pre.json metadata
+
+- remove timezone suffix from patches-bundle-pre.json metadata
+
+- remove timezone suffix from patches-bundle-pre.json metadata
+
+- remove timezone suffix from patches-bundle.json metadata
+
+- remove timezone suffix from patches-bundle.json metadata
+
+- remove timezone suffix from patches-bundle.json metadata
+
+- remove User-Agent spoofing
+
+- reset absent Haiagaru UI settings during full backup restore [skip ci]
+
+更新後の初回起動時に、保存済みの下部フィルター透過も一度だけOFFへ移行します。移行後に利用者がONに戻した選択は維持します。
+
+ふたば・爆サイ・あにまんの情報ポップアップで内部スレ番号が未来年になる表示を修正。実作成日時がなければ日時不明と表示する。削除済みスレでも保存した板名と本文の所属カテゴリから板への戻り先を解決し、スレ一覧のURL見出しを補完する。
+
+- restore 5ch notification bodies and stabilize native settings entry and S2M startup [skip ci]
+
+- restore compatible conventional changelog preset
+
+- HOMEの「並び替える」がChMate独自メニュー経由で反応しない問題を修正。メニューリスナーに加えてHOMEの操作IDからも開きます。
+- スレタイトル長押しの「HOMEでの位置を変更」を利用者の要望により削除しました。︙の「並び替える」内で上下移動・ピン留めを行えます。
+- 191のNG Thread画面で、ネイティブの分岐が記者IDボタンの追加処理を飛ばす経路を修正。画面終了の分岐先にも処理を通し、記者だけ／前半4桁／後半4桁NG・過去スレ検索の入口を追加します。
+- 最新統合版の実機検証は利用者側で行うプレリリースです。記者IDが未取得の過去スレや226／242での報告条件は確認中です。ANR解消を保証する変更ではありません。
+
+- 191の複数画像で戻るジェスチャーが効かない問題を修正。画像切り替え設定OFFでも戻る判定を受け取ります。
+- お気に入り・履歴一覧の重複変換と並び替え、不要な全レス本文解析を削減。表示されていないフィルターの遅延件数集計を抑止し、起動済みの設定再読込も削減。
+- 過去ログ検索の設定と結果へ区切り線を追加（従来/元サイト表示）。
+- 「選んだ投稿から共有NGを報告」を設定画面から削除。送信待ちがある場合は本送信で送信元登録と受領確認を行い、事前登録失敗による停止を回避。受領確認まで���ューを保持。
+- Mi Note 10 Android11で画像操作191=25/226=18/242=18項目成功、共有NG判定11309項目成功。OPPO Android16での速度改善・実共有NG送信は未確認です。
+
+👑 Kitadai 氏の多大なご支援に感謝申し上げます。
+
+- restore popular filters and reduce unread count overhead
+
+- restore popular filters and validate thread refresh
+
+- restore poster highlight color previews in settings
+
+- restore shared NG choices and native trip highlighting [skip ci]
+
+- restore suffix NG popup actions and expanded media gallery for 1.7.91
+
+- restore thread search back handling and thumbnail playback badges
+
+226の全レス画像移動で旧インデックス読み取りを呼び一覧収集に失敗する問題を修正。自分フィルターと同じlive indexのb(int,int)を使用し、非表示/NGフラグの除外は維持します。実機の合成インデックスで読み取りを確認。
+
+- retain 242 thumbnails during asynchronous loading notifications
+
+- 191・226で、画像を縮小した後に指を離すと100%などへ戻る動作を修正しました。縮小・拡大した倍率を維持し、次の画像への切り替え動作は変えません。
+- 226で画像の回転操作をメニューへまとめた際、既存のメニュー入口がない場合はビューア内に︙を表示します。設定オフでは直接の回転ボタンを使えます。
+- 「画面・文字・テーマ」「基本設定・言語」を閉じた状態で開くよう修正しました。カテゴリを戻って開き直した際も折りたたみます。
+- 設定カテゴリ内の重複するタイトル・区切り線・説明を削除し、上部バーのカテゴリ名だけを残しました。青い見出しの文字サイズを1spだけ大きくしました。
+- 通常版ChMate連携はエッヂ以外の2ch互換・したらばの板にも対応しました。各板への対応・認証は通常版側にも必要です。
+- 確認: 191・226の倍率/回転メニュー各15項目、242の実設定/通常版連携メニュー30項目、3版の画像描画回帰とビルドを確認しました。検証用の公開投稿・メディア送信は行っていません。
+
+- retain legacy cookies when the posting board cannot be identified
+
+- retain notification settings on cancel and refresh live tablet pages
+
+Default thread overflow search to on while preserving saved choices. Persist native response ordering immediately in 191/226/242. Decode valid UTF-8 notification DAT before board legacy encodings and preserve the original history title on optional metadata OOM. Local build, three APK applications, signing and DEX checks passed. Real external thread comparison was not run.
+
+リンクカード・Xプレビュー・GIF・サムネイルの読み込み後に表示位置がずれ、「ここまで読んだ」「おわり」が中途半端な位置になったり、カードのあるレスへ寄ったりする問題を修正します。
+
+非同期表示の位置補正を1つにまとめ、途中は見えている行と位置、末尾は最後の行の下端を保持します。表示開始直後と末尾を補正対象から除外していた条件を修正し、本文・画像の段階的な読み込みでも最初の位置を使います。起動時の読み位置復元が完了したらカード用の補正へ引き継ぎ、古い位置との競合を防ぎます。
+
+3ボタンナビゲーションを含む実ウィンドウの表示領域から下端を計算し、設定済みの下余白を二重に差し引きません。画面より長いカードも末尾を維持します。補正中の次レイアウト待ちではずれた途中フレームを描画せず、タッチ操作・レス移動・フィルター変更は補正より優先します。既存の設定ON/OFFを維持します。
+
+Mi Note 10 Android 11の3ボタン表示・隔離191／226／242で、実ListViewと242の実RecyclerViewを検証しています。遅延表示は模擬の寸法変更を本番のカード表示・サムネイル通知経路へ入力し、下余白0／96px、未読境界、末尾、長いカード、複数更新、描画フレーム、操作優先、復元処理からの引き継ぎを確認します。通信状況ごとの全URLのカード表示を再現した検証ではありません。
+
+- route tablet tools to selected pane and streamline viewer controls
+
+- scope video immersive mode and block ff5ch browser ads
+
+- separate Wacchoi menus and repair NG editor layout
+
+- prevent overlapping reviews and reuse committed feed snapshots [skip ci]
+
+- tolerate slow GAS responses and retry receive timeouts
+
+- Kyodemoの「作成したスレ」が表示されない問題を修正。bs=hiがないhi=等の検索URLも、Kyodemoの投稿検索ページと結果構造から判定します。
+- 結果が遅れて挿入される場合は最大5秒待って表示を構成し、別ページへ移動した後の古い結果は反映しません。
+- 取得済みの検索結果から1レス目を書いたスレの見出しと1レス目だけを表示します。該当スレがない場合は空の理由を表示します。
+- DOMによる表示/抽出/再初期化9項目を確認。最新版の実機検証は利用者側で行うプレリリースです。直前のdev.2には191 NGダイアログとHOME並び替えの修正、不要な「HOMEでの位置を変更」の削除を含みます。
+
+- show external board authentication menu by default
+
+- show full thread gallery position in native media counters
+
+Normalize trip boundaries, remove optional Shizuku migration, and keep exact extension transport owners stable.
+
+- sort thread archives by creation time
+
+- suppress posting mail autofill and remove Edge authentication sharing
+
+- confirm restore changes on foreground launch
+
+トップ、カテゴリ内、検索結果の外枠で角丸、線幅、色を統一する。
+
+- update standard connection template and migrate legacy settings
+
+191・226・242でスレタイ長押しの更新対象にチェックを表示し、登録・解除を押した直後にマークと文言を切り替えます。3版の実機でメニューを開いたまま登録と解除を確認しました。
+
+- use fallback mirror for ONNX runtime
+
+- 履歴ポップアップのタブをChMate標準の部品で表示します（191・226・242）。「更新対象」が無効な場合は標準画面をそのまま使用し、有効な場合は標準タブに追加します。
+- 191で通知から対象レスを開いた後、スレ更新完了時に対象レスが画面外へずれる場合を補正します。手動スクロールなどの操作を始めると補正を終了します。
+- 確認: 通常Lint/R8ビルド、3版への適用、実履歴ポップアップ各18項目、191通知位置8項目、画像まわり123/121/121項目、既存フックの元命令・レジスター保持を確認しました。新しいクラッシュログはありません。
+- 報告端末での実通信完了タイミングそのものは未確認です。
+
+- use signed integer maximum for ChMate version code [skip ci]
+
+- use toolbar toggles for saved response actions
+
+- validate release metadata timestamps without DateTime coercion
+
+226の3列表示で項目名が途中で切れるため、標準メニューのラベルだけ最大2行にする。
+
+- 「取得済みのスレから検索」で、同じスレのアーカイブに連番付きのDATがあっても、元のスレ番号を使って読み取れる最新の保存分を検索します。
+- HOMEのスレ長押しからアーカイブした後、対象スレを一覧から除きます。
+- 自分のレスに返信が付いたときの更新を軽くしました。通常は新しい返信候補だけを通知用のNG判定にかけます。連鎖NGなど履歴が必要な設定にも対応します。
+- ChMate 191／226／242の検証用APKで、アーカイブの読み取り・HOMEの表示更新・返信通知候補の処理をFridaで確認しました。実際の板での通知表示と検索・長押しメニューの通し操作は未確認です。
+
+- エキスパート設定の表示を即時更新
+
+エッヂへの投稿成功後、送信した本文が投稿欄と一致する場合に消去します。「投稿後すぐ元の画面に戻る」のON／OFF両方に適用し、送信中に書き換えた本文は保持します。191／226／242共通の成功通知処理を使用します。
+
+- コピペ省略2の変更後に再起動と設定保存を案内
+
+- スレ一覧画像表示に「スレ一覧に表示を最速にする（アクセス制限がかかる可能性があります）」を追加。初期値はOFF。
+- ON時は現在表示中の行の画像取得を先に処理し、画像取得後の一覧更新待ちを500msから50msに短縮。
+- サイト別のレート制限、HTTP 429後の待機、取得サイズ上限、Image NG判定は維持。
+- ふたば img／may のスレ一覧に公式「多順」の結果を統合し、100レスを超えるスレを表示。
+- ふたば img／may の外部URLコピーとブラウザー起動を公式URLへ統一。
+- 自レス返信通知の日本語文字化けを修正。
+- あにまんのハート状態と既存件数を保存・表示。
+
+- ツールバーの表示チェックとローカルバックアップ設定の反映を修正
+
+ぬこの過去ログ検索で「元スレのURLを取得できませんでした」となる問題を修正しました。Android標準のDalvik User-Agentでは空のHTTP 200が返るため、転送先の問い合わせにブラウザ系User-Agentを指定します。実機Fridaで修正前の200・転送先なしと、修正後の302・元スレURLありを確認し、コンパイルも成功しました。
+
+ぬこの日本語検索語をWindows-31Jで送信・復元するよう修正しました。ぬこのスレURLを必死チェッカー用のURL変換へ渡さず、そのままアプリ内で開きます。
+
+242の標準「超長押しでテキスト選択」で、X・Webカードを追加した本文の選択開始直後に発生する自動スクロール要求を抑えます。
+
+「5ch.netのリンクを5ch.ioに変換」は初期ONを維持し、既存のOFF設定も更新後の初回起動で一度だけONにします。その後は手動でOFFに戻せます。最低構成にも含まれます。
+
+- ふたば img のスレ一覧にタイトルを表示
+
+- 通常カタログと「多順」でタイトルの表示文字数を100文字に指定し、100レスを超えるスレでも長いタイトルを表示します。スレごとの追加取得は発生しません。
+- 隔離版242の実機で、100レス超の75件中50件に8文字を超えるタイトルが含まれることを確認しました。
+
+- ふたば img／may は公式の通常カタログに加え「多順」を取得します。重複を除き、100レスを超えるスレも一覧に表示します。
+- 外部板のURLコピーとブラウザー起動で元サイトのURLを使います。ふたば img／may の旧ミラーURLとアプリ内部用URLも公式の板・スレURLに変換します。
+- 自分のレスへの返信通知で、日本語の本文が文字化けする場合を修正しました。返信のNG通知抑制をオフにしていても復号した本文を表示します。
+- あにまんのハートを押した状態を保存し、既存のハート数を表示します。反映後は「❤」と最新の件数に更新し、同じレスの重複送信を防ぎます。
+
+### 1.49.0 の更新内容（再掲）
+
+#### 個人NG・共有NG
+
+- 個人NGでは私用領域を含む正規表現を登録できます。この条件を起動時に削除する処理を廃止しました。
+- 私用領域の範囲を指定する正規表現は共有NGで除外します。個人NGワードの6文字制限撤廃と、共有NGの既存の5文字基準も維持します。
+
+- 個人のNGワードは1文字から登録できます。共有NGに送るワードは引き続き空白を除いて5文字以上で、英字だけの条件は対象外です。
+
+#### 追加機能
+
+- ふたば img／may は公式投稿フォームを専用ポップアップで開き、投稿成功時に閉じます。広告を除き、フォーム全体が収まる初期倍率と大きな操作ボタンに対応しました。「公式投稿ページを開く」「専用ビューアを直接開く」は初期オンです。追加掲示板の画像添付にファイル名と板別の削除キーを追加しました。
+- GigaFile（ギガファイル）便のアップロード、ダウンロード、送信履歴、削除キーに対応しました。投稿画面のファイルボタンは初期オフで、リンクを開く方法を選べます。
+- クラッシュログの保存をメインパッチに統合しました。クラッシュ・ANRログの送信は設定で同意した場合に有効になります。
+- Kyodemoビューのツールバー色を変更でき、エッヂではスレを立てた投稿だけを表示できます。フィルターの状態管理とメモの表示を改善しました。
+- あにまんのハート・自分のレスの削除に対応し、操作の失敗理由を区別して表示します。ハートボタンは設定で切り替えられます。外部板からコピー・ブラウザーで開く際に元のURLを使用します。
+- レスツリー表示中に投稿画面を開く処理と、X投稿の省略判定・引用ポスト表示・リンク操作を修正しました。
+
+### 1.52.0からの変更
+
+- ローカルバックアップとMEGA同期の「書き込みメモ (kakikomi.txt)・Haiagaruのメモ」に、Haiagaruのメモを含めるようにしました。本文、タイトル、参照元のURL・レス番号、更新日時を保存します。通常の復元では同じメモを更新し、双方向同期では端末にあるメモを保持します。以前のバックアップにメモのデータが入っていない場合は、修正版で新しくバックアップを作成してください。
+- ChMate 0.8.10.242 devのHOME検索では、入力による絞り込み中に通常のHOME一覧向けの履歴グループ化と折り畳み用の計算を省き、検索結果の更新を軽くしました。「取得済みのスレから検索」「全板から検索」は引き続き使えます。
+- Haiagaru設定の各カテゴリ内で、小見出しをテーマに合わせた同じ水色に統一しました。ライトテーマでは読みやすい濃い青になります。
+
+- ワッチョイ全文検索の検索先切替とUIを改善
+
+- ワッチョイ長押し検索の設定とDAT取得説明の全文表示を追加
+
+- 個人NGでは私用領域を含む正規表現を登録できます。この条件を起動時に削除する処理を廃止しました。
+- 私用領域の範囲を指定する正規表現は共有NGで除外します。個人NGワードの6文字制限撤廃と、共有NGの既存の5文字基準も維持します。
+
+- 個人のNGワードは1文字から登録できます。共有NGに送るワードは引き続き空白を除いて5文字以上で、英字だけの条件は対象外です。
+
+必死チェッカー・Kyodemo・エッヂ過去ログの上部とツールバーを選択中の配色に統一します。レス／作成したスレの切替を上部へ表示し、コピー欄とグラフの配色を補正します。
+
+Java／Kotlinコンパイル成功。共通ビューア配色の追加修正後の実機画面は未確認です。
+
+- 履歴削除時にThreadScopedNgへのアクセスでクラッシュする問題を修正（191／226／242共通）。
+- 191の閲覧履歴をジェスチャー削除した際、保持した一覧コピーから復元される問題を修正。
+- 226の「自分」フィルターを最新の投稿情報から判定するよう修正。
+- Haiagaru設定の最上部にパッチバージョンを表示。
+- 3版のビルド・署名・DEXフック・隔離アプリ起動、242の設定版表示を確認。Android15報告端末での削除、実履歴削除と226実投稿抽出は未確認。追加実機確認は利用者指示で省略。
+
+👑 Kitadai 氏の多大なご支援に感謝申し上げます。
+
+- 「投稿後すぐ元の画面に戻る（実験的）」は初期オフです。この更新後の初回起動時は、以前オンにしていた場合も一度オフになります。設定から再びオンにすると、その選択を保持します。
+
+- Cookie確認が必要な場合は投稿画面を再表示し、画面が復帰してからChMateの確認ダイアログを開きます。
+
+- 投稿検索の設定トグルを即時反映
+
+- 「投稿後すぐ元の画面に戻る（実験的）」は初期オフです。更新後の初回起動時は、以前オンにしていた場合も一度オフになります。手動で再度オンにした設定は保持します。
+
+- Cookie確認が必要な場合は投稿画面を再表示し、画面の復帰後に標準ダイアログを開きます。投稿成功後に古いエラー処理が投稿画面を再表示することを防ぎます。
+
+更新前後の総レス数差が0でも新着レスがある場合、更新前の最大レス番号に基づいて新着件数を補正します。非表示NGの除外設定を維持し、全件番号を毎回集計する旧オプションは撤去しました。
+
+エッヂで投稿後に本文が空になった返信を、送信履歴ではなく空の下書きとして保存してしまう経路を抑止します。
+
+通信量記録を初期OFFにし、OFF中はサンプリングを開始しません。ON時は画面再開時の計測を60秒に1回までに制限し、機能別の通信量をまとめて保存します。191／226／242共通です。
+
+新着計算の呼び出し元を渡す際にChMate標準の整数レジスタを上書きし、起動時にVerifyErrorとなる不具合を修正しました。標準レジスタを変更しない受け渡しへ置き換えました。レス番号方式と初期ON設定は維持しています。Android 16エミュレータで191・226・242の起動、対象クラスの読み込み、Fridaによる新着計算のON／OFF・削除・欠番など各11項目を確認しました。
+
+- 設定名「chtoio」を「5ch.netのリンクを5ch.ioに変換」に変更しました。保存済みの値と旧名の設定リンクを引き継ぎます。
+- 最低限構成の「おすすめプリセット」「広告削除だけのプリセット」の両方で、5ch.netから5ch.ioへの変換をONにします。以前OFFにしていてもプリセット適用時に有効になります。説明・README・設定ガイドも更新しました。
+- サムネイル取得後の位置補正では、再レイアウトが終わるまで補正途中のフレームを描画しないようにしました。メディア補正と191の起動時補正、Xプレビューの補正が重なって動くことを避けます。
+
+226のスレ内フィルターを変更できないとの報告は、今回の端末テストでは原因を特定できていません。修正済みとは扱っていません。
+
+確認範囲：Mi Note 10（Android 11）の隔離191・226・242で、プリセットと模擬サムネイル更新の位置補正を各25項目、ネイティブサムネイルを110／110／106項目確認しました。新規クラッシュログはありません。位置補正は行の高さ変更によるテストで、報告された実メディア・端末の全条件を再現したものではありません。
+
+1.41.1は公開CIのAPK梱包で失敗し、GitHub Releaseと配布物が作成されませんでした。既存の公開workflowから今回の正式版に上記修正を含めて公開します。
+
+設定リンクと検索結果の長押しで一覧の該当項目までスクロールし青点滅します。設定本体と説明文の重なりを修正し、背景送信設定を投稿カテゴリへ移します。Kyodemoの配色を揃え、結果切替を上部ツールバーに統合します。
+
+投稿成功後の更新は先行する取得の完了を待ちます。XIG05 Android 15の隔離191で最終APKの導入・署名・ハッシュ・起動を確認しました。今回の表示操作と投稿後更新の通し確認、226／242の最終実機確認は未実施です。
+
+- 設定検索結果からのオンオフと状態反映を改善
+
+返信通知DATの文字コードを日本語本文の復号品質から選び、UTF-8・MS932・EUC-JPでの文字化けを抑えます。
+
+日本語の直後にあるURLも抽出し、リンクカード候補にします。
+
+HOMEの『キーワードの表示名を設定』をメニュー操作から開けるようにし、Haiagaru設定のカテゴリ見出しをテーマ色に統一します。
+
+191の閲覧履歴を削除した直後、ライブ表示リストから対象行を除いて一覧を更新します。
+
+
+### 追加機能
+
+画像NG設定を開いた際に旧アプリ内保存先に残る登録画像を自動復元します。URL登録画像も対象で、重複と設定画面から削除済みの画像を除外し、元画像を保持します。移行案内は初回だけ表示し、2回目以降も自動照合します。保存データ自体がない画像のURL再取得は行いません。
+
+ふたば・あにまん等の勢い順を修正。191／226の通常一覧の主sortへの適用漏れを修正し、全対応版で通常一覧とフィルター側の両方を必須検証します。画面外のスレも作成日時取得の対象にし、比較中の日時・時計を固定して総レス数から計算します。日時未取得は0相当、取得後の再ソートで反映します。
+
+投稿者強調を登録する際にIDは24時間、ﾜｯﾁｮｲは1週間の自動削除を選べます。初期は期限なしで、既存の期限なし登録を維持します。期限切れは起動時と期限到来時に自動削除します。
+
+専用動画ビューアの横画面没入表示を修正し、画面回転後のUIリソースの向きを更新します。X投稿は取得データの省略と全文未取得の可能性を表示し、展開設定の矢印を閉じた状態は下向き、展開後は上向き、画面遷移は右向きに分けます。
+
+Mi Note 10 Android 11の隔離191／226／242で、主sort／フィルターのフック・元命令・レジスター、勢い各13項目、本文・画像経路649／655／652項目を検証。画像復元は模擬画像と文書Provider、外部板は模擬通信で確認しています。利用者の端末に残る画像の探索は指示により終了し、元データの消失から復元できたとは扱いません。実サイト上の全スレの順序比較は未実施です。
+
+- HOMEの全板検索をバックグラウンドで実行し、途中結果・完了通知・保存済み検索結果をChMate標準の一覧で開けます。同じキーワードは確認なしに再表示できます。
+- スレ画面でレスを複数選択し、まとめてまたは個別条件でNG登録できます。コピーと、個別／まとめ保存に対応しました。選択中はワッチョイ検索を非表示にします。
+- 初回設定にサポート板の案内を追加し、スレタイトル長押しの設定をスレッドへ移動しました。おすすめ／広告削除だけのプリセットを選び直せます。
+- 191・226は上下、242は左右を画像ジェスチャーの初期値とし、専用ビューアーを戻るジェスチャー2回で閉じる設定を追加しました。動画サムネイルに伴う再描画では読書位置を補正します。
+
+- add cross-board refresh and reply-aware notifications [skip ci]
+
+- add date range to direct ID search
+
+- add Edge level visibility and selectable thread search fields
+
+- add editable F9 rule template and optional feed updates
+
+- add GIF fetch choices and preserve popup visibility [skip ci]
+
+- add Haiagaru options and fixes
+
+HOMEの「板」タブで並び替え・ピン留め・標準順への復元に対応。226・242では現在のタブを参照してメニューを表示します。板の順序もローカル／MEGA設定バックアップに含まれます。
+
+191・226・242で、1レス目に対する既存のNG表示設定を通常一覧・ツリー表示に反映します。
+
+あにまんで別スレ由来の添付画像を取りこぼす問題を修正。過去ログ画像も画像として表示します。
+
+スレタイ長押しの更新対象・新着通知・閲覧認証を、ダークテーマでも読める標準のメニュー色で表示します。
+
+### 今回のプレリリースの差分
+
+- HOMEのスレタブの︙に「並び替える」を追加。長押しから上下移動・ピン留めができ、タブ別に保存します。「標準の順番」で戻せます。手動順では板・日付の見出しを外します。
+- スレタイトル長押しの「更新対象に含む」「このスレの新着通知」「エッヂの閲覧認証」を個別に非表示にできます。初期値はすべて表示です。
+- 226／242の記者ID NGメニューと191の板参照を修正。記者だけ・前半4桁・後半4桁のNGと過去スレ検索を利用できます。
+- エッヂの過去スレは、公開スプレッドシートのスレID完全一致で記者IDを補完します。NG登録は利用者が選びます。初回取得後にメニューを開き直すと反映されます。
+- Kyodemo必死チェッカーに「作成したスレ」を追加。取得済み結果から、対象者が1レス目を書いたスレの見出しと1レス目だけを表示します。
+- 設定の「ﾜｯﾁｮｲ長押し操作」を初期折りたたみにし、ツールバーアイコン設定を機能ごとに区切りました。
+- 「常に通常版ChMateで書き込む」を追加（初期OFF）。通常の鉛筆ボタンからも連携します。
+- 書き込み︙に「設定リンクを作成」を追加（表示設定は初期OFF）。作成画面でリンクをコピーできます。
+- 191画像ビューアの重複︙、226の補助︙の位置、242のImgur動画アルバムでキャッシュ再利用時にサムネイル補完を飛ばす経路を修正。
+- uguu.seを画像・動画の送信先に追加。128MiBまで、現在は3時間で自動削除されます。「このレスだけ」の変更にも対応します。
+- ふたばの勢いランキング（全板／may／img）を追加。may／imgの「無念」は本文先頭からタイトルを補完します。
+- 外部板編集を遅延描画にし、長押しコピー処理の重複登録・再入を防止しました。
+- 赤いIDの設定名を「全スレで赤いIDのレスを自動であぼーん表示にする」へ変更。NG動作の変更はありません。
+- Android 11以降では、終了を伴うANRを次回起動時にDownloads/Haiagaruへ記録します。ファイル名はchmate-anr-時刻-PID.txtです。
+
+### 確認範囲・利用者の皆様へ
+
+191／226／242向けの機能確認をお願いします。今回は利用者による実機検証用のプレリリースです。最新版の全項目の実機検証は開発側で完了していません。不具合報告にはChMate版・Android版・操作手順とログを添えてください。
+
+ホスト側では記者検索46項目、Kyodemo表示9項目、送信クライアント79項目、ふたば20項目、設定リンク67項目を確認しています。実サイトへの公開アップロード・書き込みの通し検証とは別です。
+
+ANR対策の効果は未確認です。18:35の報告ではAndroidのジョブ完了通知の応答待ちを確認しましたが、根因は未確定です。「ANR修正済み」とはしていません。ANRから復帰してアプリが終了しなかった場合やAndroid 10以前は、今回のOS終了履歴によるログ取得の対象外です。OSにスタックが残っていない場合は、その旨をログに記録します。
+
+uguu.seの保存期間・上限はサイト側の変更が優先されます。Kyodemoの作成スレ判定は取得済みページだけが対象です。
+
+- add HOME refresh-target tab and bottom history selection
+
+- add independent X GIF autoplay and configurable inline animation limits
+
+- add open tablet tab refresh and clarify UA selection
+
+- 「書き込み画面の『︙』に『通常版ChMateで書き込む』を追加」を独立した設定にしました。初期オンで、オフにしてもツールバー・長押しからの起動は利用できます。
+- 「名前欄をスレごとに保存する」を追加しました（初期オフ）。オンにすると同じスレだけで名前を復元し、未保存のスレは空欄で開きます。空欄への変更も保存します。新規スレ立てとオフの場合は従来の板ごとの動作です。
+- スレ別の名前は端末内に保存し、通常版ChMateへ渡す名前欄は変更しません。
+
+Reduce first-open regex work and reuse completed shared NG decisions. Keep the requested connection settings in the 191 minimal preset and default the report threshold to one.
+
+- add refresh-target history and exclude header search hits
+
+レス長押しツールバーに「メモ」を追加。対象レスに紐づくメモの作成・表示・編集・削除、一覧・検索、自由メモの作成、元レスを開く操作に対応します。ボタンは1つに統合し、ツールバーの並び替え・個別表示ON/OFFに対応。HOMEの3点メニューとツールバー編集候補、ChMateジェスチャー設定からも一覧・検索を開けます。ジェスチャーは初期未割当です。
+
+メモ画面は右上の作成／保存、本文への入力フォーカス、未保存変更の確認を備えます。タイトル・本文・元レス抜粋を検索でき、表示をOFFにしてもメモは保持します。メモ本文は端末内保存で、共有設定ファイルやMEGA個別同期には含めません。
+
+画像切り替え設定を「Haiagaruの画像切り替え設定を使う」のトグルへ変更。OFFでは画像切り替えを禁止せず、方向指定を適用しないChMate標準の操作へ戻します。以前の無効化設定も標準操作への委譲として扱います。
+
+動画専用ビューアを使わない場合、imgpile動画を一時取得して読み取り専用content URIで外部プレイヤーに渡せるようにしました。メディア設定でON/OFFでき、上限128MiB・60秒、キャンセル／再試行に対応。一時取得した動画を再利用してサムネイルを生成し、スレ・一覧の表示を更新します。確認ページが返る接続条件では取得できない場合があります。Mi ビデオの実画面での連続再生完了は未確認です。
+
+- add standard media routing and whole-thread galleries
+
+### 追加機能
+- エッヂの書き込みを通常版ChMateへ渡す機能を統合しました。投稿成功の結果を受け取るとHaiagaruへ戻り、渡した下書きを削除します。戻るボタンで中断した場合は下書きを保持して戻ります。
+- 書き込みボタンの長押しで通常版ChMateを開くオプション（初期OFF）と、ツールバーの「標準アプリで書き込むを開く」を追加しました。
+- 通常版へ渡す確認画面に「次回から表示しない」を追加しました。書き込む設定から再表示に戻せます。
+- アップロード先設定に「このレスでだけアップロード先を変更する」を追加しました。同じレスの複数添付に適用し、投稿完了や画面を閉じると解除します。普段の設定は変更しません。
+
+### 修正・改善
+- 動画などがサーバーの容量制限で拒否された場合（HTTP413）に「ファイルの容量が大きすぎます」と表示し、画像・動画のアップロード先変更を案内します。
+- Imgurログインを画像・動画のアップロード先設定内へまとめました。
+- 226・242でも、通知から対象レスを開いた後に更新が完了すると表示位置がずれる問題を修正しました。手動操作を始めると位置補正を解除します。
+
+### 確認
+- 191・226・242の別パッケージを実機へ導入して、位置補正・レス限定設定・容量ダイアログ、ネイティブ画像描画の試験が通過しています。利用者の実機確認済みです。
+- 通常版連携の成功・中断結果は模擬試験で確認しています。検証目的の公開投稿は行っていません。
+
+Haiagaru設定の一番下に「サポート板」「ChMate用Morpheパッチ『Haiagaru』」とクリック可能なURLを追加。
+
+ふたば・あにまんなど外部板の勢い順がレス数順に偏る問題を修正。実際の作成日時から計算し、比較中は日時と時刻を固定する。作成日時が未取得のスレは0相当とし、取得後の再ソート・一覧更新で反映する。
+
+3点メニューの検索（初期OFF）とレス複数選択（初期ON）、キーワード表示名設定メニュー（初期OFF）、HOME並び替え・固定と取得済み検索操作欄（初期ON）を設定で切替可能にする。
+
+専用ビューアを含む画像切り替えの方向指定と戻る操作の競合を修正し、画像切り替えジェスチャーの完全OFFを追加。検索用文字列とHOME並び順を再利用し、入力中のアクセシビリティ全走査を廃止する。
+
+動画サムネイルのリダイレクトと代表フレーム取得を改善し、確認ページを動画解析失敗と区別。報告されたimgpile動画はAndroid 11の242版で専用ビューアあり・なしの両方で生成成功。通信条件によって確認ページが返る場合は残る。実お気に入りデータでの入力速度は未計測。226の既報フィルター問題は今回の修正対象外。
+
+- migrate 5ch menus and legacy URLs to io
+
+- add ChMate+ compatibility controls for 191 and 226
+
+- add configurable DAT archive routes
+
+- add configurable ID checker providers
+
+- add configurable MEGA sync modes
+
+- add confirmed settings links and resilient media previews
+
+- add copy-paste NG and pace thumbnail requests
+
+- add Edge archive search to board thread toolbar
+
+- add Edge reporter IDs and HTTPS transport
+
+- add five-second reading and posting UA rotation experiment [skip ci]
+
+Allow thread notification checks from one minute through seven days with day/hour/minute inputs. Retire the five-second UA experiment and preserve fixed templates and custom agents. Render the Edge browser challenge with a matching browser session and retain failed verification pages.
+
+Replace 39 target-discovery scans with explicit version-specific class bindings. Compare 163276 normalized class definitions against the legacy scan output and verify 73 runtime checks on each supported ChMate version. Real VPN reading verified on Mi Note 10 with 242; OS scheduling may delay short notification intervals.
+
+- add gesture filter access and clarify board search
+
+- add Kyodemo ID checker routes for external boards
+
+Add Bakusai, Futaba and Animanch native readers and composers with site menus, pagination, explicit posting results and normal authentication guidance. Verify successful dialog dismissal and failed draft retention on 191, 226 and 242. Publish as an experimental prerelease; live posting acceptance remains unverified.
+
+- add recent feature controls and fix history and image settings
+
+- add registered image NG and refine board and reporter search
+
+- add scoped kenmo reporters and network-aware IP posting confirmation
+
+- display Bakusai related news in native thread lists
+
+- edit shared NG locally and guard fixed-label matches
+
+- expand board support, reporter search, monitoring and thumbnails
+
+- improve settings search and release history
+
+- independently hide native chained aboon rows [skip ci]
+
+- make NG registration limit configurable
+
+- open and copy source site URLs and fix reported formats
+
+- open Hissi thread links in ChMate
+
+- organize update history and add kenmo boards
+
+- prepare Haiagaru 1.8.14 prerelease fixes
+
+- release Haiagaru 1.8.13 prerelease improvements
+
+- share patrol diagnostics and web search behavior across versions
+
+- Shizukuデータ移行を任意パッチへ分離
+
+- show external-board creation dates and momentum
+
+- show Hissi checker inside ChMate on all supported versions
+
+- support regex replacements and improve media viewing
+
+- TalkのURLをアプリで開き任意URLも追加可能に
+
+- レス本文NG判定を全対応版へ拡張
+
+- レス本文NG判定を全対応版へ拡張
+
+**追加・改善**
+
+- 保存画像からの表示復元を追加しました。既定の保存先に加えて検索フォルダを指定でき、改名した画像も、元URLとの対応が記録されていれば内容から照合できます。対応情報がない画像は手動で関連付けられます。
+- ﾜｯﾁｮｲの長押しに「上4桁をコピー」「下4桁をコピー」を追加しました。
+- 外部板を含む全板検索で「高速」「最新」を選べるようにしました。初期値の高速モードは取得済み一覧を端末内で検索し、追加通信を行いません。最新モードは対象板の一覧を取得します。
+
+**修正**
+
+- 242 devで、書き込みダイアログが画面外へ移動して背景だけが見える不具合を修正しました。
+- 242 devの履歴ポップアップで、対象タブを開くたびに入る並べ替えアニメーションを抑えました。
+- 外部板をOFFに戻した際、登録済みの板が「その他」の件数に残る問題を修正しました。保存済みの板情報やログは保持します。
+- あにまんのarc/img画像、URLからのスレ表示、外部板のスレ情報ポップアップの日時処理を修正しました。
+- Haiagaru設定トップの「追加された機能をすべて見る」の重複ボタンを削除し、更新履歴内の入口にまとめました。
+
+**確認**
+
+- ChMate 0.8.10.242 devの隔離実機で、ダイアログ・板一覧・履歴・検索・保存画像の57項目を確認しました。
+
+自動DAT取得開始時の通知を抑制し、既存DATがある場合はChMate本来の処理へ移行する。過去ログ本文の改行保持、5ch.io板の選択的一括整理、191 dev・241・243 dev対応を含む1.2.2-r11公開内容をREADMEとパッチバンドルに反映する。
+
+- 記者ID履歴・Talk投稿・タブレット広告枠を改善
+
+通常版ChMateの書き込み画面を全画面・ポップアップダイアログから選択できます。初期値はポップアップで、メニュー・長押し・ツールバーに共通で適用します。191隔離端末の模擬結果・選択28項目とビルド成功を確認し、実通常版画面の直接起動は未確認です。
+
+- ComposeとMaterial 3 Expressiveで設定と投稿検索を再構成
+
+Image NGの検出感度を弱い・標準・強いから選択できるようにし、自動検出された画像にモノクロと強さ5段階のモザイクを併用できるようにする。設定はバックアップ対象に含める。
+
+リンクカードから除外するURLを追加・編集できます。初期値ではimgur.comと配下を除外します。元のリンク・画像動画の添付表示は残し、リストを空にして保存すれば除外を解除できます。
+
+- count emoji units and cap livegalileo lines
+
+- **画像ビューアー（191・226・242）**：複数画像の切り替え方向を選べます。初期設定は「↑で次へ／↓で前へ」。Haiagaru設定の「画像・動画 → 画像の切り替えジェスチャー」から、次・前それぞれの方向、割り当てなし、ChMate標準操作を選べます。242のスレ内ビューアーにも対応し、設定はローカル／MEGAバックアップに含まれます。
+- **HOME**：板を並び替えたりピン留めしたりしても、標準の「板一覧へ」が残るように修正しました。
+- **191の起動時巡回**：スレを開いた後に一覧が更新されて表示位置がずれる場合、表示中のレス番号と画面内の位置を復元します。
+- **242のダークテーマ**：スレ・板メニューの操作できない項目も、暗い背景で読めるように色を調整しました。
+- **あにまんのスレリンク**：スレ内リンクから開いたスレについて、所属板を解決してから開くようにしました。
+- **引用されたなんJ・なんGのID**：「風吹けば名無し」「それでも動く名無し」の投稿ヘッダーに日付とIDがある場合、そのIDの長押しで該当板・日付の必死チェッカーを開きます。
+
+Mi Note 10で3版の全画面ビューアー、242のスレ内ビューアーとHOME、191のしたらば実スレの更新後の表示位置を確認しました。あにまんはリンクの振り分けと所属板の解決、引用IDは長押し時の遷移先までを確認しました。実際の履歴画面への反映と必死チェッカー側の応答は未確認です。
+
+### 公式版の追加・変更
+
+- HOMEの︙「並び替える」のダイアログ内で、右のつまみを上下へドラッグしてスレの順番を変更できます。ピン留めは先頭グループにまとめ、グループ内で移動できます。「保存」で確定、「キャンセル」で破棄します。
+- 「標準の並び替えに戻す」を追加。現在のタブの手動順・ピン留めを解除し、ChMate標準の順番へ戻します。
+- 保存した並び替え順とピン留めを、ローカル／MEGAバックアップの「設定」に含めました。古いバックアップに項目がない場合は端末側を維持します。
+- スレタイトル長押しの「HOMEでの位置を変更」は削除し、並び替えダイアログへ操作をまとめました。
+- 191のNG Threadで記者IDメニューの追加処理を飛ばす分岐を修正。「並び替える」のメニュー操作が反応しない経路も修正しました。
+- Kyodemoの「作成したスレ」がhi=等の検索URLで出ない問題を修正。遅れて読み込まれる結果も待って構成します。
+- スレタイトル長押しの「更新対象に含む」「このスレの新着通知」「エッヂの閲覧認証」は個別に表示を切り替えられます（初期ON）。
+- リンクカードの除外URL編集、Imgur初期除外、記者IDの過去スレ補完、通常版ChMateへの常時書き込み連携、書き込み︙の設定リンク作成、uguu.se、ふたば勢いランキング、画像・設定画面の修正も含みます。
+
+### 確認範囲と制限
+
+実機での機能確認は利用者側で行う指示に従っています。ドラッグ操作・バックアップ復元を含む最新版の全機能を開発側の実機で検証済みとはしていません。Kotlin／Javaのコンパイル、既存のホスト確認、公開CIを確認します。問題報告にはChMate版・Android版・操作手順を添えてください。
+
+ANRの解消は未確認です。Android 11以降の終了を伴うANRは次回起動時にDownloads/Haiagaruへ記録します。復帰したANR���Android 10以前は今回のOS履歴による取得対象外です。18:35の報告はAndroidのジョブ完了通知の応答待ちで、根因は未確定です。
+
+Kyodemoの作成スレは取得済み結果に1レス目があるスレだけが対象です。uguu.seは現在128MiB・3時間で自動削除される一時共有用です。設定リンク作成メニューと常時通常版書き込みは初期OFFです。
+
+- enrich thread notifications and embed settings entry [skip ci]
+
+- exclude matching shared NG conditions from response menus [skip ci]
+
+- Haiagaru 1.50 正式リリース
+
+- Haiagaru 1.7.7 media attachments, title spacing and Wacchoi suffix NG
+
+追加機能
+- 「板／スレ URLを追加」から、候補にない板や任意URLを手入力で登録できます。登録スレには新着件数を表示し、設定が有効でローカルDATがある場合は登録済みNGに該当する新着レスを件数から除きます。
+- 通信量の記録を初期ONにし、AndroidのUID受信・送信量を日別に保存します。スレ一覧画像、Webカード、Imgur、動画・GIFサムネイル、X投稿プレビューの取得本文量も機能別の目安として表示します。
+- 保存済み画像・動画の一覧と検索・選択・削除を追加し、Wi-Fi／モバイル通信時の取得方法を機能ごとに設定できます。
+- テキスト選択中はコピー・全選択を優先し、その他の操作をメニューへ移す設定を追加します。
+- HOMEのラベル並び順、未読表示、メモ・履歴・エッヂ過去ログ表示などを更新し、関連する設定説明を追加します。
+
+修正
+- エッヂ過去ログ画面、メモ保存・複製、絵文字フォント、GIF・画像プレビュー、スレ一覧の描画とコピー操作を修正しました。
+- スレ限定NGの追加・反映と既存NGの新着通知除外を各対応版で共通化しました。
+
+変更内容と計測範囲をdocsに記録しました。通信量は記録開始後から集計し、機能別値はレスポンス本文量の目安です。以前の通信を機能別に遡って分類することはできません。
+
+- HOMEの並び替え中、ピンをスレタイトルの右端に組み込みました。スクロールや並び替えで行と一緒に動き、タップで固定・解除できます。
+
+- HOMEの一覧上でスレやラベルを並び替えられます。お気に入り板をまたぐラベル移動と、ラベルや所属スレを残したまま並び順を戻す操作に対応しました。並び替え中の通常の長押しメニューは抑止します。
+
+- 「HOMEの★・ラベル見出しをタップして開閉」は初期オンです。Haiagaru設定と更新履歴から切り替えられます。
+
+- 1.50.2からの更新後は「投稿後すぐ元の画面に戻る（実験的）」を一度オフにします。その後、手動でオンにした設定は保持します。Cookie確認が必要な場合は投稿画面を復帰させてから確認を表示します。
+
+- HOME板名タップと必死チェッカー表示切替を正式版へ統合
+
+HOMEのスレ（板順）は板名ラベルのタップで開閉し、上部または︙メニューで操作の有効・無効を切り替えられます。表示中の一覧行を基準に並び替え、画面切替時の表示ずれを抑えます。
+
+必死チェッカー専用ビューアをパッチに常時含め、Haiagaru設定のONで専用表示、OFFでChMateのWeb表示を使います。タブレットのメモ表示も修正します。
+
+- improve 191 networking, archive links and adjustable filters
+
+共有NG / F9対策は開発中です。
+
+- Haiagaru設定の初回表示時に共有NGの同意画面を開き、保存した場合のみ個人NG送信と受信を有効にします。キャンセル後と既存同意のある環境では自動表示を繰り返しません。
+- 掲示板が不明な過去NGと全板指定のID・ワッチョイを全掲示板へ適用し、エッヂ記者IDだけのNGと高度NGひな形の記者IDも共有対象に追加します。
+- GASの審査と配信を更新し、旧アプリには未対応の条件を配信しません。
+- 広告だけの軽量版専用パッチを削除します。通常版アプリ内の設定プリセットは継続します。
+
+- 起動時の重複初期化・設定読み込み最適化は機能ごと削除しました。フィルター全体の最適化はフィルター設定へ移し、初期状態をOFFにしました。位置スナップショットはエキスパート設定で個別に切り替えられます。
+- 件数表示がONのとき、抽出後に件数を集計します。下部フィルターの件数表示と、3ボタンナビゲーションでツールバーに隠れない配置を調整しました。191のマップ・レーダー表示ではスクロールバーのドラッグ操作を修正しました。
+- 191の「取得済みスレから検索」に、端末へ取り込んだエッヂ過去ログを検索結果として追加します。過去ログ専用ビューア1を新規導入時の標準にし、ビューアの起動に失敗した場合は元サイト表示へ切り替えます。
+- 共有NGに一致したレスを透過表示で隠し、連鎖あぼーんと区別します。背景更新のNG登録処理からスレ別NGの確認UIを呼び出さないようにしました。
+- 191の過去ログ起動時に起こる拡張クラスのアクセスエラーを避けるため、フッククラスを難読化後も保持します。履歴ポップアップの選択タブと、全レス画像ビューアのスワイプ操作も修正しました。
+
+- improve Hissi and popular replies
+
+Recover valid SQLite journals before the 191 native backup DB switch, preserve original data, and distinguish source and destination failures. Add optional red-ID filtering, archive date controls, media fixes, and event-driven shared NG submission marked as in development.
+
+- improve poster search and media layout controls
+
+Fix manifest attribute duplication, 191 DAT filtering and NG board selection. Improve archive text scaling and fold detection; reduce repeated 191 draw-date calculations. Verification and remaining ANR limitations: docs/release-next-prerelease.md.
+
+Exclude reply handles from X truncation checks, restore rich URL cards inside X previews, and add an opt-in 242 new-arrival count that excludes transparent NG replies. Add ChMate and Haiagaru versions to crash and ANR logs while preserving the existing Version field.
+
+Combine completed local feature work, fix search UI notifications and decimal input, and document validation limits and Android signing records.
+
+Unify native-tab settings cards, add independent search tabs, defer dialog transitions, fix GIF fallback and retain reviewed Android fixes. Verified local Android candidate on 191/226/242; prerelease limitations documented.
+
+- keep bottom filters visible and fix response menu navigation
+
+- make refresh targets in history popup optional
+
+人気レスの閾値変更を初期オフで切り替えられるようにし、保存済みの数値は維持する。
+
+- manage existing NG rules from both registration dialogs [skip ci]
+
+NGワードの「連鎖」「投稿者のIDもNG」が多数登録されている場合に、同じルールと本文の照合結果を一覧・ポップアップ間で再利用します。「NGワードの投稿者ID連鎖判定を高速化」は初期ONで、OFFでは従来処理へ戻せます。191／226／242共通です。情報提供：tesu tesu（ﾜｯﾁｮｲ 12fb-0bb6 ID:.0MKHNvk00）様。
+
+過去ログの検索先に「携帯2chブラウザ ぬこ」を追加しました。専用ビューア1で検索結果とページ移動を表示し、スレ本文はぬこのWeb画面で開きます。上部見出しとタブ名を「過去ログ」に変更しました。
+
+リンクカードに長押しメニュー（初期ON）を追加し、タイトル・URLのコピー、サムネイルの表示・保存に対応しました。ドメインだけの文章をカード化しない設定は初期ON、タイトルだけのコンパクト表示は初期OFFです。YouTubeを初期除外リストへ追加し、除外リストから削除すればカード化できます。
+
+取得失敗サムネイルの「再生」ボタンを削除し、動画由来サムネイルを本文中の元URLの位置へ配置する補正を追加しました。ツールバーの選択アイコンも修正しました。
+
+- optionally hide replies chained from NGWord poster IDs
+
+- promote Japanese Morphe release notes for official release
+
+Add ID auto-hide exclusions to native menus, clarify per-thread counting, and show X timestamps in JST. Preserve native handlers and support generated video posters in 191 and 242 thread galleries.
+
+- release configurable link card exclusions
+
+- release Haiagaru 1.1 with ChMate 0.8.10.191 support
+
+- release Haiagaru 1.10.0 with verified resume crash fixes
+
+- release Haiagaru 1.11.0 with advanced NG chain actions
+
+- release Haiagaru 1.8.15 prerelease features and fixes
+
+- release HOME dialog dragging and integrated fixes
+
+Image NGの検出感度とサムネイル加工、人気レス閾値のオン・オフ、スレタイ長押しメニュー3版対応とHaiagaru設定の枠の統一を含める。
+
+おすすめプリセット利用中の既存環境でも、レスからのID・NGName・NGワード登録をChMate標準動作に戻します。記者IDのNGThreadをスレ一覧に反映し、登録後の保存確認を追加します。
+
+ワッチョイ全文コピーの括弧除去を任意化し、括弧付きの上下4桁コピーと正規表現追加を修正します。上4桁はaabb-、下4桁は-XXXXでコピーできます。スレタイ長押しから記者IDもコピーできます。
+
+- restore selective data migration and retain native thumbnails
+
+- search received shared NG exception conditions [skip ci]
+
+- search selected external boards and fix viewer and board selection state
+
+- expose read-first controls across supported versions
+
+- 板ごとの投稿上限を取得し、新規スレのスレタイ・本文・行数の使用量と残量を表示。超過部分は赤色で表示します。
+- Haiagaru設定で上限表示と赤色表示をON／OFFできます（初期ON）。入力内容は保持し、カウンター長押しで板設定を再取得できます。バイト制限はChMateの送信処理に合わせて判定し、公開されていない上限は「上限未取得」と表示します。
+- 前回未公開のリンクカード位置補正も同梱。カード・画像の遅延読込後に「ここまで読んだ」「おわり」や末尾位置を保持し、3ボタンナビゲーションの表示領域にも対応します。
+
+- sort cached thread search results by creation date
+
+- support author and reply chains in advanced NG rules
+
+Twitter投稿のmediaDetailsを全件処理し、16件の固定上限をなくしました。191／226／242の隔離版で64枚の合成メディアをFrida検証しています。実際のX投稿が返す応答内容は未確認です。
+
+- show 2x indicator only during hold-speed playback
+
+動画リンクとGIFリンクに、Wi-Fi接続時のみサムネイルを取得せず本体だけを自動取得する選択肢を追加します。Wi-Fi以外では自動取得を停止し、従来の取得モードは維持します。
+
+更新履歴の機能設定にも両方の選択肢を掲載します。
+
+YouTubeリンクは公開oEmbedから動画タイトル・動画サムネイル・チャンネル名を取得します。通常のHTMLカード取得とは別経路を使用します。前版で自動追加したYouTube初期除外リストは、初期リストと完全一致する場合だけ解除し、利用者が編集した除外リストを保持します。
+
+ぬこの過去ログ検索結果をクリックすると、ぬこの公式PC版への転送先から元スレURLを取得してChMateへ渡します。長押しではスレ名・URLなどの共通コピーメニューを表示します。専用ビューア1・2に対応します。
+
+Imgurアルバム取得が一時的に失敗した場合、表示対象が残り、現在の取得設定が許可する場合に限り、最大2回再試行します。モバイル通信への切り替え中などに失敗した後、サムネイルが追加されない経路を改善します。
+
+画像NGの登録画面名を「Haiagaru NG画像追加（判定レベル・一致枚数）」へ変更しました。既存のスレ一覧画像への適用設定が、ChMate標準Image NGとは独立した設定であることを明記しました。
+
+- レス長押しのツールバー設定に「選択（レス複数選択）」を追加しました。初期値はOFFです。スレ画面ツールバーにも追加できます。
+- 「自動NGの除外IDに追加」の初期値をOFFにしました。
+- キーワードに短い表示名を付けられるようにしました。HOMEの︙または「Haiagaru設定 → スレッド → キーワードの表示名を設定」から登録できます。「|」「,」「"」も使用できます。
+- スレタイトル長押しに「スレの名前を変更」を追加しました。HOME・スレ一覧で使うローカルの表示名です。「スレッド → スレタイトル長押しの追加項目」で表示を切り替えられます（初期ON）。
+- 表示名は空欄または「元の表示に戻す」で解除できます。変更後は一覧を更新して反映します。元の検索条件でスレを抽出し、表示には登録した名前を使います。
+- キーワードとスレの表示名をローカル／MEGAバックアップの「設定」に含めました。
+- Haiagaru内の更新履歴から、スレ名変更メニューのON／OFFとキーワードの表示名設定を開けます。
+- 以前に元URLのまま登録したふたばimg／mayについて、板情報・subject・本文・スレを開くURLを取得処理へ接続しました。板クリック時の名前と、一覧画像の板判定も修正しました。
+- ふたばの一覧画像は、サイトが用意する小さいサムネイルを使います。報告された先頭画像は約3.7MBで従来の3MiB上限に該当していました。img／may以外のふたば板にも適用し、画像を開くときは元画像のURLを使います。
+- 5chなどでも、1レス目の本文に直接書かれた画像URLを一覧画像の候補に含めます。HTTP画像URLはHTTPSへ変換して取得します。
+- READMEと設定・画像取得のガイドを更新しました。
+
+実機確認はMi Note 10（Android 11）の191・226・242で実施。ふたばの取得経路は通信の模擬応答で検証し、報告された実ページのHTMLでも元画像とサムネイルの対応を確認しました。
+
+- グループ化とHOME操作・投稿・通知の改善を正式版へ統合
+
+### 1.51.0からの変更
+
+#### HOMEの並び替え・ラベル
+
+- 標準のHOME一覧上で、スレやカテゴリ見出しを長押しして移動できます。ラベル間の移動、スレのピン留め、元の並び順へ戻す操作を改善しました。
+- 242の「スレ（★）」で、一覧を開いていても「HOMEのスレ一覧を表示してください」と出て編集を開始できない経路を修正しました。
+- 「スレ（板順）」では、板見出しとその板に所属するスレをまとめて移動します。お気に入り板のブロックが下へ移動したり、スレが別の板の見出しに混ざったりする問題を修正しました。
+- 板見出し右端に白黒の開閉ボタンを追加しました。上向き二重矢印で折りたたみ、下向き矢印で展開します。小さな正方形の枠内全体をタップできます。
+- 開閉ボタンの表示切替は、板順のときだけ表示します。Haiagaru設定で「上部のタイトル横」「︙メニュー」を選べます。初期は上部表示です。板見出し本文を押して板へ移動する操作も使えます。
+- ★・独自ラベルの開閉は、保存済みの一覧から表示する行だけを切り替えます。開閉ごとの全体ソートや他画面の作り直しを省きました。
+- 並び替え中も、長押し開始・終了時の全体ソート、移動中の見出し探索、描画ごとの同じ行情報の取得を減らしました。
+- Haiagaru独自のラベル背景色・枠線色変更を削除し、ChMate標準の描画に統一しました。全板検索の結果に独自ラベルが混ざる処理も修正しました。
+
+#### タブ・メモ・操作の追加
+
+- タブレット表示のスレタブに「グループ化（実験的）」を追加しました。グループ管理は初期OFF、グループ化ボタンの表示は初期ONです。設定の保存・バックアップ・更新履歴からの切替に対応します。
+- メモ画面のタブ内表示を追加しました。メモのツールバーアイコンは他の追加アイコンと同じカスタマイズ設定を使えます。
+- ChMateのジェスチャー設定に「長押しコピー ON／OFF」を追加しました。ツールバーと共通の本文範囲選択モードを、操作するたびに切り替えます。初期は未割り当てです。Haiagaru設定・更新履歴からも切り替えられます。
+- 242の画像ビューア下部にある「共有・保存・回転」を隠すオプションを追加しました。初期OFFです。
+
+#### 投稿画面と投稿後の更新
+
+- 設定名を「投稿後すぐ元の画面に戻る」に統一し、「実験的」と説明内の初期値表記を削除しました。
+- 送信中に鉛筆をもう一度押した場合は、処理中の投稿画面を再表示します。Cookie確認や送信エラーの操作へ戻れるようにしました。
+- 投稿成功後の更新は、実行中の更新をキャンセルしないように、191・226・242それぞれの状態を確認して開始します。242の別の投稿成功経路にも対応しました。
+- 投稿エラーをスレ画面へ表示し、入力を保持した投稿画面へ戻れるようにしました。インラインエラーでも投稿画面を復帰します。
+
+#### 新着通知・意図しない更新
+
+- 「このスレの新着通知」を停止・解除したスレが、投稿後に自動で監視へ戻る問題を修正しました。明示的に再開するまで停止を保持します。
+- 停止後に遅れて届く標準返信通知も、停止したスレだけを対象に抑制します。
+- Haiagaruの通知確認から、未表示スレをまとめてChMateの本文へ取り込む処理を削除しました。通知を開いたときは、その通知の対象スレだけを取り込みます。新着通知の確認処理は継続します。
+- 「更新対象」の追加取得を、ChMateの自動巡回開始に連動させないよう変更しました。表示中の板・スレで更新操作を行った場合に追加取得します。
+- 非表示・非アクティブのスレ画面に対する再読込を抑制しました。
+
+#### スクロール位置・削除・NG
+
+- フィルター解除時に、抽出前の表示位置へ戻す処理を改善しました。
+- カードの高さ変更に対する位置保持と、新着レス追加に対するChMate標準の位置移動を分けました。レス数が変わった場合は古い固定位置を解除します。
+- スレを開いた直後の一時的な先頭・末尾をカード処理で固定せず、「ここまで読んだ」の位置調整を優先させました。
+- HOMEの★一覧で削除したスレが更新まで残る問題を修正しました。未読・履歴などの表示にも削除を反映し、別板の同じスレ番号は保持します。
+- 191の削除後更新は、ChMate本体の削除処理が戻ってから一覧へ反映します。削除途中の位置情報と追加更新が競合する処理を避けました。
+- 242の「全スレで赤いIDのレスを自動であぼーん表示にする」が、標準NGの判定表が空でも適用されるよう修正しました。191・226と同じ投稿数・除外IDの条件を使います。
+
+#### バックアップ・過去ログ・検索画面
+
+- ローカルバックアップの設定保存に、外部板の使用チェックと板ごとの有効状態を追加しました。OFFも保存・上書き復元します。実行中のポートやCookieを、この設定データとして移しません。
+- 外部板が明示的に無効な状態では、未保存のサイト設定を補う際に自動で有効へ戻さないよう修正しました。外部板のチェック状態は、新しく作成するバックアップから保存対象になります。
+- 5ch過去ログの日時に数値がそのまま表示される場合、取得元のUNIX時刻を日本時間の日時へ変換します。
+- アプリ内の5chスレタイ検索では、検索ページの広告枠を追加で非表示にしました。ページ読み込み直後とWebViewの旧リクエスト経路でも広告リソースを遮断します。
+
+- スレタイトル長押しとHOME・スレ一覧から、独自スレ名の編集と別名表示を削除しました。キーワード表示名フックと設定は維持します。
+- 191／226／242で、透明NGをスレ更新直後の新着件数から除く処理を共通化しました。
+- 閲覧履歴の削除反映、X添付URLのプレビュー、読書位置、追加フィルター、エッヂ検索など、検証済みの保留修正をまとめました。
+- 3版ビルドとFrida確認を実施しました。
+
+- ふたば img／may は公式投稿フォームを専用ポップアップで開き、投稿成功時に閉じます。広告を除き、フォーム全体が収まる初期倍率と大きな操作ボタンに対応しました。「公式投稿ページを開く」「専用ビューアを直接開く」は初期オンです。追加掲示板の画像添付にファイル名と板別の削除キーを追加しました。
+- GigaFile（ギガファイル）便のアップロード、ダウンロード、送信履歴、削除キーに対応しました。投稿画面のファイルボタンは初期オフで、リンクを開く方法を選べます。
+- クラッシュログの保存をメインパッチに統合しました。クラッシュ・ANRログの送信は設定で同意した場合に有効になります。
+- Kyodemoビューのツールバー色を変更でき、エッヂではスレを立てた投稿だけを表示できます。フィルターの状態管理とメモの表示を改善しました。
+- あにまんのハート・自分のレスの削除に対応し、操作の失敗理由を区別して表示します。ハートボタンは設定で切り替えられます。外部板からコピー・ブラウザーで開く際に元のURLを使用します。
+- レスツリー表示中に投稿画面を開く処理と、X投稿の省略判定・引用ポスト表示・リンク操作を修正しました。
+
+- 「新しく取得したレス番号で新着件数を数える」を追加しました。初期ONで、OFFにすると従来の件数差分に戻せます。191／226／242に対応します。
+- 更新前の最大レス番号より後に取得したレスを数えます。削除による件数減少を新着から差し引かず、欠番や重複番号も新着に含めません。非表示NGを新着件数から除く設定にも対応し、追加通信はありません。
+- 「新着0件の場合に一度だけ再取得する」案は撤去し、番号による件数計算へ置き換えました。
+- エッヂ投稿後の下書き消去で、空の本文に送信済み日時が付いて履歴が増える保存経路を修正しました。正常な送信済み履歴は保持します。
+- 未読件数・新着件数のNG除外設定を切り替えた際、取得済みの透明NG判定が消えて件数補正が失われる処理を修正しました。
+
+- 191・226・242で、レス複数選択中にスクロールしても選択を保持します。選択バーの「スレ内検索」では、検索結果からレスを追加・解除できます。
+- ChMateのスレ画面ツールバーに「選択（レス複数選択）」を追加できます。
+- 設定スイッチはタップ直後に確定した状態を表示し、共通設定画面とダイアログの右端に揃えます。
+- 「画像・動画」の「セーフティ」にImage NG、登録画像のあぼーん、常時モザイクの設定をまとめました。
+- 広告削除だけのプリセットは、どちらの入口でも同じ構成を適用します。URL動画・GIFの自動取得、追加機能の設定、Haiagaruの追加ツールバーボタンをオフにします。おすすめプリセットは記者ID・専用ビューアー・過去ログなどを有効にします。
+- 画像判定、191用Image NG修正、画像取得専用VPNを、別名の haiagaru-image-moderation-vpn.zip に収録しました。Morpheで画像判定とVPNの両方を選んで同じZIPを指定します。専用ZIPも引き続き使用できます。
+- 「このレスでだけアップロード先を変更する」と説明を、書き込み画面から開いた場合にだけ表示します。送信先ダイアログではスイッチを右に揃え、長い文言は折り返します。
+
+- Haiagaru更新履歴の「機能の設定」から、全板検索・画像検出・常時モザイク・戻る操作・添付時の送信先選択・NG返信通知を直接切り替えられます。
+
+### 1.39.0から引き継いだ変更
+
+- HOMEの全板検索をバックグラウンドで実行し、途中結果・完了通知・保存済み検索結果をChMate標準の一覧で開けます。同じキーワードは確認なしに再表示できます。
+- スレ画面でレスを複数選択し、一括または個別条件でNG登録できます。コピーと個別／まとめ保存に対応し、選択中はワッチョイ検索を隠します。
+- 初回設定にサポート板の案内を追加し、スレタイトル長押しの設定を「スレッド」へ移動しました。おすすめ／広告削除だけのプリセットを選び直せます。
+- 191・226は上下、242は左右が画像切り替えジェスチャーの初期値です。専用ビューアーを戻るジェスチャー2回で閉じる設定を追加し、動画サムネイルに伴う再描画では読書位置を補正します。
+- ChMate標準の「画像は常にモザイク」に、モノクロと5段階のモザイク強度を追加しました。
+- 「Image NGの検出とサムネイル表示」は、本版で「画像・動画 → セーフティ」に移動しました。「スレ一覧画像表示」の関連設定は「スレ一覧・HOME・履歴の表示」にあります。
+- 成人向け画像とグロ画像を端末内で別々に検出し、サムネイルをモザイクにできます。スレ一覧への適用も選べます。任意の追加ZIPをMorpheで選択してください。
+- スレ一覧でChMate標準のImage NGを使えます。登録画像に一致した場合は、画像だけ非表示、スレを非表示、モザイク、そのまま表示から選べます。
+- 設定トップとカテゴリ内で検索できます。検索欄をスリムにし、設定名の長押し選択と設定名・階層のまとめてコピーに対応しました。コピー対象は設定名と階層です。
+- 画像取得のレート制限対象サイトと画像を表示しない板の選択を、折りたたみ「画像取得・表示の対象」にまとめました。
+- 添付ごとに画像・動画の送信先を選べます（初期OFF）。キャンセルしたファイルは送信せず、通常設定やレス限定の指定は上書きしません。
+- アップロード関連のAPI・Web・署名付き送信先・返却URL・ログイン・設定JS・履歴・削除管理から固定ホスト制限を撤廃しました。HTTPS・形式の確認とCookieのURL／ドメイン管理は維持します。
+- uguu.seの応答のfilename項目に対応しました。旧版が現在の配信ホストを拒否して送信成功後にエラーになる問題を修正しました。
+- 初めて設定を開いた際に定期バックアップを案内し、ローカル／MEGAの設定へ進めます。自動保存・送信には設定先での有効化が必要です。
+- 「表示崩れ・お気に入りが見えない場合の診断」で保存件数を確認できます。「スマホ表示に戻す」はタブレット表示・常時2画面・自動折りたたみをOFFにし、お気に入り除外条件を解除します。登録・履歴・並び順を保ったまま、直前の表示設定へ戻せます。
+- 191元版のTensorFlow Lite JNIクラッシュ対策として、修正ライブラリ未導入時は標準Image NGの推論を保護停止します。修正ZIPで再び判定を使えます。追加の成人向け・グロ検出とは独立しています。
+- カテゴリ検索から戻る際、遅れた一覧描画が無効なカテゴリ番号を参照するクラッシュを修正しました。README・使い方・関連ガイドも更新しました。
+- 「NGされたレスの返信通知を無効にする」を追加しました（初期オン）。ChMate標準とHaiagaruの通知候補にNGを反映し、混在通知には通常レスだけを表示します。オフで従来の候補に戻ります。
+- ふたばの板一覧に「勢いランキング」を追加しました。標準スレ一覧で開き、img/mayを識別します。元URLを保存し、再起動後も参照できます。
+- die-or.workのimg/mayで、先頭2レスを取得して画像付き本文が2レス目にあるスレにも一覧画像を表示します。公式ふたばのHTTP添付URLも修正しました。
+- img/mayの板名と登録URLを正規化し、一覧タイトルに(img)/(may)を表示します。
+- 成人向け・グロ検出は一括ZIPに加え、モデルZIPとONNX Runtime ZIPを個別に指定できます。
+
+### 確認範囲
+
+SM-S721Q / Haiagaru 1.25.0のお気に入り消失報告は別の利用者からのため、端末DB・原因・救出可否は未確認です。診断の対象は保存件数と表示設定です。実写・イラストによる追加モデルの分類精度、Android 15/17での修正JNI、実アカウントのログイン・実サーバー削除は未検証です。
+
+実機検証はMi Note 10（Android 11）の隔離191・226・242で実施。統合ZIPはCLIで191へ適用し、4 ABIのライブラリとモデルを確認しました。VPN通信の全経路は未検証です。
+
+背景送信後の元スレ更新とCookie確認画面への復帰を補い、板のスレ一覧にレス数で絞る設定を追加します。起動・履歴・Cookieなどの最適化に説明を付け、今回追加した9項目を初期ONにします。
+
+全板スレ検索とHOMEの重複、エッヂ過去ログのKyodemo配色、5ch対策サイトのアプリ内表示、リンクカード更新時の位置保持を修正します。画像検出ZIPのファイル選択を改善します。
+
+191／226／242の候補APKを生成し、191はAndroid 15実機に導入して起動を確認しました。日本語フォルダに置いた画像検出ZIPのCLI適用を確認しました。Morphe実機のファイル選択と背景送信の実投稿は未確認です。
+
+既読スレを開く際に「ここまで読んだ」行を上端へ整列し、リンクカードや画像の非同期更新後も表示位置を保持します。ユーザー操作とフィルター移動を優先します。
+
+共有NGの初回確認をなくし、受信設定と個人NG送信の同意を分離します。送信時に最新の板一覧から既存NGの対象板を再解決し、板不明の条件を全板へ広げず共有側から削除します。
+
+共有NGの一致レスは通常「あぼーん」表示を初期値にし、透明あぼーんへ切り替えられるようにします。Fridaで191・226・242の表示切替と既読位置を確認しました。
+
+- ChMate標準の「画像は常にモザイク」に、モノクロの追加と5段階のモザイク強度を追加しました。
+- 「Image NGの検出とサムネイル表示」を「NG・ミュート」へ、「スレ一覧画像表示」の関連設定を「スレ一覧・HOME・履歴の表示」へ移動しました。
+- 成人向け画像とグロ画像を端末内で別々に検出し、サムネイルをモザイクにできます。スレ一覧への適用も選べます。任意の追加ZIPをMorpheで選択してください。
+- スレ一覧でChMate標準のImage NGを使えるようにし、登録画像に一致した場合に画像だけ非表示、スレを非表示、モザイク、そのまま表示から選べるようにしました。
+
+- 画像とGIFの取得設定に「ChMate標準に任せる」を追加。新規設定では標準の画像ダウンロード条件を利用します。既存の選択は維持します。
+- Wi-Fi限定の動画・GIFはモバイル通信でも添付リンクを残し、タップして手動で開けるようにしました。
+- Haiagaruの追加取得とChMate標準の自動ダウンロードの違い、1ファイル上限の適用範囲と0の意味を説明しました。
+- 登録画像NGのレス全体判定に必要な一致枚数と取得状況を表示し、画像単体のNGとの違いを説明しました。
+- エッヂで古い投稿画面の本文が下書きに戻る経路を修正し、本文の全消去を保存へ反映します。
+- レス順／ツリーを次に開くスレへ引き継ぐオプションを191／226／242共通で追加しました。初期OFFです。レスのタップ動作はChMate標準の共通設定を使います。
+- メモ済みレスのアイコンの形・色・大きさを変更できるようにしました。
+- 再起動を要する表記がある設定を操作したときの案内を追加しました。
+
+- HOME・スレ内のツールバーに、登録した板を1タップで開く「登録板へ直接移動」を最大8個追加しました。各ボタンの配置・表示／非表示はChMate標準のツールバー設定で変更できます。初期の移動先は未登録です。
+- Haiagaru設定の「直接移動ボタンの移動先を設定（8個）」で番号ごとに板を登録・変更・解除できます。未登録のボタンを押すと、その番号の登録画面を開きます。設定はローカルバックアップの対象です。
+- 「ツールバーのアイコン画像」から、8個それぞれのアイコン画像を変更できます。既存のアイコン設定は引き継ぎます。
+- 名前を省略したオルグ系URLは「オルグ」、エッヂ系URLは「エッヂ」と表示します。手動で指定した名前を優先し、既存のURLだけの表示名にも補完を適用します。
+- 191／226／242に共通対応しています。
+
+- 設定トップとカテゴリ内で検索できるようにし、検索欄をスリム化しました。設定名の長押し選択と、設定名・階層のまとめてコピーにも対応しました。入力値やAPIキーはコピーしません。
+- 画像取得のレート制限対象サイトと画像を表示しない板の選択を、折りたたみ「画像取得・表示の対象」にまとめました。
+- 添付ごとに画像・動画の送信先を選ぶ設定を追加しました（初期OFF）。キャンセルしたファイルは送信せず、通常設定やレス限定の送信先は上書きしません。
+- アップロード関連のAPI・Web・署名付き送信先・返却URL・ログイン・設定JS・履歴・削除管理から固定ホスト制限を撤廃しました。HTTPS・形式の確認とCookieのURL/ドメイン管理は維持します。
+- uguu.seの応答のfilename項目に対応しました。旧版が現在の配信ホストを拒否して送信成功後にエラーになる問題を修正しました。
+- 初めて設定を開いた際に定期バックアップを案内し、ローカル／MEGAの設定へ進めます。選ぶだけで自動保存や送信は有効になりません。
+- 「表示崩れ・お気に入りが見えない場合の診断」で保存件数を確認できます。「スマホ表示に戻す」はタブレット表示・常時2画面・自動折りたたみをOFFにし、お気に入り除外条件を解除します。登録・履歴・並び順は変更せず、直前の表示設定へ戻せます。データ救出や重複する復元ボタンは追加していません。
+- 191元版のTensorFlow Lite JNIクラッシュに対し、修正ライブラリ未導入時は標準Image NGの推論を保護停止します。修正ZIPを選択すると判定を使えます。追加の成人向け・グロ検出とは独立しています。
+- カテゴリ検索から戻る際の遅れた一覧描画が無効なカテゴリ番号を参照するクラッシュを修正しました。README・使い方・関連ガイドも更新しました。
+
+検証: Mi Note 10 Android11の隔離191/226/242で設定各56、画像110/110/106、通知NG各6、ふたば各13項目に合格。191は修正JNIの推論と未修正JNIの保護停止を確認。固定ホスト関連の通信・Cookie試験に成功。uguuへ生成69バイトPNGを1回送り、返却ファイルの一致を確認しました。最終検証中の新規クラッシュログはありません。
+
+確認範囲: SM-S721Q / Haiagaru 1.25.0のお気に入り消失報告は別利用者のため、端末DBと原因・救出可否は未確認です。診断は削除済みデータを復元する機能ではありません。実写・イラストによる追加モデルの分類精度、Android15/17での修正JNI、実アカウントのログイン・実サーバー削除は今回未検証です。
+
+- 「NGされたレスの返信通知を無効にする」を追加（初期オン）。ChMate標準とHaiagaruの通知候補へNG登録を反映し、混在通知も通常レスだけを表示します。オフで従来の候補に戻ります。
+- ふたばの板一覧に「勢いランキング」を追加し、標準スレ一覧と本文で開けるようにしました。img/mayの識別、元URLの保存と再起動後の参照に対応します。
+- die-or.workのimg/mayにスレ一覧画像を追加。画像付き本文が2レス目にある形式へ対応し、先頭2レスだけを取得します。公式ふたばのHTTP添付URLも修正しました。
+- img/mayの板名と登録URLを正規化し、一覧タイトルにも(img)/(may)を表示します。
+- 追加の画像検出は一括ZIPに加え、モデルZIPとONNX Runtime ZIPの個別指定も選べるようにしました。
+
+
+### 改善
+
+- avoid repeated ad class lookups during thread startup [skip ci]
+
+- optimize list preview fetches [skip ci]
+
+- target clipboard hooks by supported version
+
+- index shared NG literals for threads with many conditions
+
+Cache immutable extension string and type sections per shard and compare field references structurally. Preserve byte-identical isolated DEX output and native hook instructions. Two-run PC measurements reduce 191 patching from 74.70s to 58.08s with crash safeguards retained.
+
+- reduce optional unread thread preparation and native AA scans
+
+- 「人気レスを直接返信数で判定する」を、更新後の初回起動で既存設定も一度OFFにします。以後に利用者が手動でONへ戻した場合は再起動でOFFにしません。人気レスをポップアップで開く設定は変更しません。
+- 未設定の直接返信モードが、ポップアップ設定のONを自動継承する動作を廃止し、初期OFFに統一しました。
+- 人気レス等の小さなポップアップのキャッシュ所属確認で、元スレの全レスを毎回走査していた経路を削減。既存の完全なキャッシュに属する場合は、レスの識別情報で確認して小さなキャッシュの作成も省きます。標準の人気判定・閾値・表示対象は維持します。
+- 1万レス相当と100回の小さなポップアップを用いた、実処理へのホストテストを確認。元スレのキャッシュ保持、標準選択、別オブジェクトを同一と誤判定しないことも確認しています。修正前コードで回帰テストが失敗し、修正後に成功することを確認しました。
+- Kotlin／Javaコンパイル成功。端末は未接続のため、今回の更新によるOFF適用・実機での体感改善は未確認です。総レス数に応じた遅延のすべてを解消したと断定するものではありません。
+
+- release popular popup performance mitigation
+
+- reuse NG plain text with configurable memory limits
+
+Android 7.0以降は既定ネットワークの変更通知をキャッシュし、画像・一覧画像・Web/Xカードの取得判定で同期Binder IPCを繰り返さないようにします。Android 6以前と通知登録に失敗した場合は、回線状態の問い合わせを1秒に1回までに抑えます。
+
+動画の分割サムネイルでも共通のWi-Fi状態を利用し、Android 6以降はキャッシュしたNetworkから接続します。Android 5〜6では従来の接続方法を維持します。
+
+通信量記録がOFFの場合は入力ストリームの計数ラッパーを使わず、OFFへ切り替えた際には定期サンプラーを停止します。
+
+- 「新しく取得したレス番号で新着件数を数える」が有効な際、更新前は最大レス番号だけ、更新後はそれを超える新着番号だけを保持する形に変更しました。全レス番号の集合の作成と、新着集合の再作成を減らします。
+- 同じ型のレスでは番号フィールドの解決を使い回し、管理用ロック中の全レス走査を省きました。191／226／242に共通対応し、削除・欠番・重複番号への対応、NG除外、初期ON／OFF設定は維持しています。
+- 3版の隔離環境でFrida各15項目を確認しました。同じエミュレータの191で合成1万レス＋新着3件を比較したところ、番号計算の中央値は約62msから約7ms、保持番号数は10,003から3へ減りました。通信・描画を含む総更新時間の比較ではありません。
+
+
+## 謝辞
+
+ご支援いただいている皆様、ありがとうございます。README掲載の支援者の皆様へ感謝申し上げます。
+
+- Kitadai 様
+- ポジ 様
+- yujirox 様
+- ﾜｯﾁｮｲ 8f01-uDul 様
+- toya0717 様
+- MUMEI 様
+- タケヨシキ 様
+- 無名 様
+- ｵｲｺﾗﾐﾈｵ 様
+- Red Frame X 様
+- ﾜｯﾁｮｲ 3f3c-gNc7 様
+- chikuwadon 様（外部チェッカーとの連携をご快諾いただき、ありがとうございます）
+- rikunode 様（226／242のDroid＋ツールバー対応）
+- tesu tesu（ﾜｯﾁｮｲ 12fb-0bb6 ID:.0MKHNvk00）様（エッヂのNG判定高速化の調査・情報提供）
+
+## 開発継続へのご支援のお願い
+
+開発の継続を応援していただける場合は、よろしければ[GitHubのStar](https://github.com/areteruhiro/Haiagaru-Morphe)だけでもお願いします。励みになります。さらにご支援いただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_FSEj08sDQx0enogO)
+
+皆様からのご報告・検証・ご支援が開発の励みになっています。
+
 # Haiagaru 1.57.0 (2026-11-28)
 
 ### 追加機能
