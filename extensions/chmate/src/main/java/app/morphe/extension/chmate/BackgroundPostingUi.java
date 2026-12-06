@@ -34,12 +34,14 @@ public final class BackgroundPostingUi {
         final WeakReference<Object> reader;
         final String thread;
         final String postTarget;
+        final boolean keepEditorUntilSuccess;
         Object[] previousTasks;
         Object candidateTask;
         int candidateTaskSlot = -1;
         int candidateTaskStablePolls;
         int attempt;
         boolean waiting;
+        boolean refreshOnSuccess;
         boolean hidden;
         boolean failed;
         boolean succeeded;
@@ -57,6 +59,7 @@ public final class BackgroundPostingUi {
             this.reader = activeReader == null ? new WeakReference<>(null) : activeReader;
             this.thread = thread;
             this.postTarget = postTarget;
+            this.keepEditorUntilSuccess = keepEditorUntilSuccess(postTarget);
         }
     }
 
@@ -94,67 +97,29 @@ public final class BackgroundPostingUi {
 
     /** The reader's original post-result path is already issuing its update. */
     public static void nativeReload(Object reader) {
-        // A concurrent native request may have started before the post was
-        // accepted. Keep the post-success refresh queued until it finishes.
+        Binding pending = POST_REFRESH.get(reader);
+        if (pending == null) return;
+        // The same native result path can run after a backgrounded editor finishes.
+        // Keep our fallback only if ChMate would cancel a refresh already in progress.
+        try {
+            if (!readerDownloading(reader, pending.version)) POST_REFRESH.remove(reader);
+        } catch (ReflectiveOperationException ignored) { }
     }
 
-    /** Diagnostic entry point for the native editor result callback. */
-    public static void nativePostCallbackEntered(Object callback) {
-        android.util.Log.i(TAG, "Native post result callback entered: "
-                + (callback == null ? "null" : callback.getClass().getName()));
+    static boolean keepEditorUntilSuccess(String url) {
+        return HiddenIdRules.fiveCh(url) || GlobalTitleSearchRules.pink(url);
     }
 
-    /** Diagnostic hook used only in the 226 build to trace the native posting task. */
-    public static void nativePostTaskMethodEntered(Object receiver) {
-        if (receiver != null && "o.commonNext".equals(receiver.getClass().getName())) {
-            synchronized (POST_TASKS_WATCHED) {
-                if (POST_TASKS_WATCHED.put(receiver, Boolean.TRUE) == null) {
-                    watchNativePostFuture(receiver, 0);
-                }
-            }
-        }
-    }
-
-    private static void watchNativePostFuture(Object task, int poll) {
-        MAIN.postDelayed(() -> {
-            try {
-                Object future = NativeFields.find(task.getClass(), "j").get(task);
-                if (future == null) {
-                    android.util.Log.w(TAG, "Native post task future is null");
-                    return;
-                }
-                boolean done = Boolean.TRUE.equals(future.getClass().getMethod("isDone").invoke(future));
-                if (!done) {
-                    if (poll < 120) watchNativePostFuture(task, poll + 1);
-                    else android.util.Log.w(TAG, "Native post task future still running after 60 seconds");
-                    return;
-                }
-                boolean cancelled = Boolean.TRUE.equals(future.getClass().getMethod("isCancelled").invoke(future));
-                Object result = null;
-                String failure = "none";
-                if (!cancelled) {
-                    try {
-                        result = future.getClass().getMethod("get").invoke(future);
-                    } catch (java.lang.reflect.InvocationTargetException failed) {
-                        Throwable cause = failed.getCause();
-                        failure = cause == null ? failed.getClass().getName() : cause.getClass().getName();
-                    }
-                }
-                Object fragment = findFragment(task, 0);
-                Binding binding = BINDINGS.get(fragment);
-                boolean errorResult = binding != null && isError(result, binding.version);
-                android.util.Log.i(TAG, "Native post task future completed: cancelled=" + cancelled
-                        + ", result=" + (result == null ? "null" : result.getClass().getName())
-                        + ", error=" + errorResult + ", failure=" + failure);
-                if (!cancelled && result != null && "none".equals(failure)
-                        && !errorResult && binding != null) {
-                    android.util.Log.i(TAG, "Native post task confirmed success; dispatching post-success handling");
-                    nativePosted(task);
-                }
-            } catch (Throwable error) {
-                android.util.Log.w(TAG, "Could not inspect native post task future", error);
-            }
-        }, 500);
+    /** Hide only the rendered progress dialog; keep the native send state and callbacks. */
+    public static String visibleProgress(Object owner, String message) {
+        if (message == null) return null;
+        Binding binding = BINDINGS.get(owner);
+        if (binding == null || !binding.keepEditorUntilSuccess || !binding.refreshOnSuccess) return message;
+        Activity editor = binding.editor.get();
+        if (editor == null || !enabled(editor)) return message;
+        int resource = binding.version.contains("191") ? 0x7f1202ca
+                : binding.version.contains("226") ? 0x7f1002c0 : 0x7f1002bf;
+        return message.equals(editor.getString(resource)) ? null : message;
     }
 
     public static void nativePosted(Object callback) {
@@ -176,12 +141,7 @@ public final class BackgroundPostingUi {
         android.util.Log.i(TAG, "Native post success callback received; background return=" + wasHidden);
         clearStatusToast(binding.parent.get());
         clearSubmittedEdgeDraft(binding);
-        if (binding.thread == null) {
-            android.util.Log.i(TAG, "Post success handled without reader refresh: no reply thread");
-            return;
-        }
-        if (!binding.hidden)
-            android.util.Log.i(TAG, "Queueing reader refresh after foreground post success");
+        if (binding.thread == null || !(binding.hidden || binding.refreshOnSuccess)) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(() -> {
                 openNextEditor(binding);
@@ -210,10 +170,9 @@ public final class BackgroundPostingUi {
         if (!isEdgeThread(binding.postTarget)) return;
         EditText body = binding.body.get();
         String submitted = binding.submittedBody;
-        if (body == null || submitted == null) return;
+        if (submitted == null) return;
         Runnable clear = () -> {
-            Activity editor = binding.editor.get();
-            if (editor != null && !editor.isDestroyed() && submitted.contentEquals(body.getText())) {
+            if (body != null && (body.getText().length()==0 || submitted.contentEquals(body.getText()))) {
                 body.setText("");
                 body.setSelection(0);
                 Object fragment = binding.fragment.get();
@@ -230,18 +189,8 @@ public final class BackgroundPostingUi {
 
     private static boolean isEdgeThread(String address) {
         try {
-            return "bbs.eddibb.cc".equalsIgnoreCase(android.net.Uri.parse(address).getHost());
-        } catch (RuntimeException invalid) { return false; }
-    }
-
-    private static boolean requiresNativePostResult(String address) {
-        try {
-            String host = android.net.Uri.parse(address).getHost();
-            if (host == null) return false;
-            host = host.toLowerCase(java.util.Locale.ROOT);
-            return host.equals("5ch.net") || host.endsWith(".5ch.net")
-                    || host.equals("5ch.io") || host.endsWith(".5ch.io")
-                    || host.equals("bbspink.com") || host.endsWith(".bbspink.com");
+            String host=android.net.Uri.parse(address).getHost();
+            return "bbs.eddibb.cc".equalsIgnoreCase(host)||"bbs.eddibb.net".equalsIgnoreCase(host)||"bbs.eddibb.org".equalsIgnoreCase(host);
         } catch (RuntimeException invalid) { return false; }
     }
 
@@ -327,11 +276,17 @@ public final class BackgroundPostingUi {
             binding.succeeded = false;
             binding.nextReader = null;
             binding.submittedBody = body == null ? null : body.getText().toString();
-            if (editor == null || !enabled(editor) || !validParent(editor, binding.parent.get())) return;
             binding.attempt++;
-            binding.waiting = true;
+            binding.waiting = false;
+            binding.refreshOnSuccess = false;
             binding.hidden = false;
             binding.failed = false;
+            if (editor == null || !enabled(editor) || !validParent(editor, binding.parent.get())) return;
+            if (binding.keepEditorUntilSuccess) {
+                binding.refreshOnSuccess = true;
+                return;
+            }
+            binding.waiting = true;
             binding.previousTasks = taskObjects(binding.fragment.get(), binding.version);
             binding.candidateTask = null;
             binding.candidateTaskSlot = -1;
@@ -526,8 +481,8 @@ public final class BackgroundPostingUi {
             // ChMate cancels its lifecycle-bound callback after a successful background post.
             // Treating that cleanup as a posting failure caused the false
             // "キャンセルされました" result after "書き込みました".
-            if (!errorResult) return;
-            nativeFailure(fragment, failureMessage(result));
+            if (binding == null || !isError(result, binding.version)) return;
+            nativeFailure(fragment, BePostingError.displayMessage(failureMessage(result)));
         } catch (Throwable error) {
             android.util.Log.w(TAG, "Could not restore editor after native post error", error);
         }
@@ -536,7 +491,7 @@ public final class BackgroundPostingUi {
     /** New-thread coroutine failures do not use the reply callback classes. */
     public static void nativeFailure(Object fragment, Object reason) {
         if (reason == null || isCancellation(reason)) return;
-        nativeFailure(fragment, failureMessage(reason));
+        nativeFailure(fragment, BePostingError.displayMessage(failureMessage(reason)));
     }
 
     public static void nativeFailure(Object fragment) {
@@ -567,7 +522,9 @@ public final class BackgroundPostingUi {
         Binding binding = BINDINGS.get(fragment);
         if (binding == null) return;
         synchronized (binding) {
-            if (binding.succeeded || binding.failed || (!binding.waiting && !binding.hidden)) return;
+            if (binding.succeeded) return;
+            FiveChPostingHelp.offer(binding.editor.get(), binding.postTarget, detail);
+            if (binding.failed || (!binding.waiting && !binding.hidden)) return;
             binding.failed = true;
             binding.waiting = false;
             binding.nextReader = null;
@@ -780,8 +737,7 @@ public final class BackgroundPostingUi {
 
     static void migrateSetting(android.content.SharedPreferences preferences) {
         if (preferences.getBoolean("backgroundPostingOptInMigrationV1", false)) return;
-        preferences.edit().putBoolean(ENABLED, false)
-                .putBoolean("backgroundPostingOptInMigrationV1", true).apply();
+        preferences.edit().putBoolean("backgroundPostingOptInMigrationV1", true).apply();
     }
 
     private static boolean enabled(Activity activity) {
