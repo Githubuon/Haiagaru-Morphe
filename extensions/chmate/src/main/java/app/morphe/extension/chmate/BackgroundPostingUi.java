@@ -106,6 +106,12 @@ public final class BackgroundPostingUi {
         } catch (ReflectiveOperationException ignored) { }
     }
 
+    /** Diagnostic entry point for the native editor result callback. */
+    public static void nativePostCallbackEntered(Object callback) {
+        android.util.Log.i(TAG, "Native post result callback entered: "
+                + (callback == null ? "null" : callback.getClass().getName()));
+    }
+
     static boolean keepEditorUntilSuccess(String url) {
         return HiddenIdRules.fiveCh(url) || GlobalTitleSearchRules.pink(url);
     }
@@ -326,7 +332,7 @@ public final class BackgroundPostingUi {
                     poll(binding, attempt, elapsedMs + 40);
                     return;
                 }
-                if (requiresNativePostResult(binding.postTarget)) {
+                if (keepEditorUntilSuccess(binding.postTarget)) {
                     synchronized (binding) {
                         if (attempt != binding.attempt || !binding.waiting || binding.failed) return;
                         binding.waiting = false;

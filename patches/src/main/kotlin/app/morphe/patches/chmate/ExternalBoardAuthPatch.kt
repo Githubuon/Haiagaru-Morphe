@@ -163,9 +163,8 @@ internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
     }
     val editor = mutableClassDefBy(if(version=="0.8.10.191 dev")
         "Lo/p9ExternalSyntheticLambda6;" else "Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment;")
-    // The posting screen's inline error uses TextView.setText, bypassing the
-    // generic exception/AlertDialog/WebView observers above. Observe this exact
-    // native presentation entry and retain every original instruction/register.
+    // All supported versions route the posting screen's inline error through
+    // this String/boolean presenter. Observe it before TextView.setText.
     val inlineError = editor.methods.single { method ->
         method.returnType == "V" && method.accessFlags and 0x8 == 0 &&
             method.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;", "Z") &&
@@ -175,11 +174,27 @@ internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
             } == true
     }
     inlineError.addInstructions(0,buildString {
-        if(version=="0.8.10.226 dev")append("""
+        append("""
             invoke-static/range {p0 .. p1}, $RELATED_THREADS->onPostingError(Ljava/lang/Object;Ljava/lang/CharSequence;)V
         """.trimIndent()+"\n")
         append("invoke-static/range {p0 .. p1}, $AUTH->postingError(Ljava/lang/Object;Ljava/lang/CharSequence;)V")
     })
+    if(version=="0.8.10.226 dev"){
+        // In 226 the posting rejection is emitted as a Compose state event; it never calls
+        // AlertDialog.Builder.setMessage. Observe the two native result callbacks instead.
+        listOf("Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment\$ActivityResult;",
+            "Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment\$setContentView;").forEach { callbackType ->
+            val callback=mutableClassDefBy(callbackType)
+            val result=callback.methods.single { method ->
+                method.name=="e"&&method.returnType=="V"
+                    &&method.parameterTypes.map(CharSequence::toString)==listOf("Ljava/lang/Object;")
+            }
+            check(callback.fields.any { it.type==editor.type }) { "Posting result fragment field missing: $callbackType" }
+            result.addInstructions(0,"""
+                invoke-static/range {p0 .. p1}, $RELATED_THREADS->onPostingErrorCallback(Ljava/lang/Object;Ljava/lang/Object;)V
+            """.trimIndent())
+        }
+    }
     val pause = editor.methods.single { it.name=="onPause" && it.parameterTypes.isEmpty() }
     val saveDraft = pause.implementation!!.instructions.mapNotNull {
         (it as? ReferenceInstruction)?.reference as? MethodReference

@@ -60,7 +60,7 @@ public final class RelatedThreads {
     }
     public static void addSettings(android.widget.LinearLayout root,Activity a){
         SharedPreferences preferences=a.getSharedPreferences(PREFS,0);
-        android.widget.LinearLayout options=SettingsSection.add(root,"次スレ自動検索と移動","5ch、BBSPink、エッヂ、したらば掲示板の次スレ自動検索と移動を設定します。",true);
+        android.widget.LinearLayout options=SettingsSection.add(root,"次スレ自動検索と移動","5ch、BBSPink、エッヂ、したらば掲示板の次スレ自動検索と移動の設定。",true);
         android.widget.Switch engine=new android.widget.Switch(a);engine.setText("次スレ自動検索と移動を使う");
         engine.setTag(SettingLinkEntry.KEY_TAG,AUTO_ENABLED_KEY);
         engine.setChecked(preferences.getBoolean(AUTO_ENABLED_KEY,false));options.addView(engine);
@@ -72,13 +72,13 @@ public final class RelatedThreads {
         android.widget.Switch limit=new android.widget.Switch(a);limit.setText("上限レス数");limit.setTag(SettingLinkEntry.KEY_TAG,AUTO_LIMIT_SIGNAL_KEY);limit.setChecked(preferences.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true));children.addView(limit);childSwitches.add(limit);
         childDescriptions.add(addSettingDescription(children,a,"板に設定された最大レス数に達したことを検知して自動検索します。"));
         android.widget.Switch stopper=new android.widget.Switch(a);stopper.setText("スレスト");stopper.setTag(SettingLinkEntry.KEY_TAG,AUTO_STOPPER_SIGNAL_KEY);stopper.setChecked(preferences.getBoolean(AUTO_STOPPER_SIGNAL_KEY,true));children.addView(stopper);childSwitches.add(stopper);
-        childDescriptions.add(addSettingDescription(children,a,"書き込み時のスレッドストッパーによる拒否を検知して自動検索します。"));
+        childDescriptions.add(addSettingDescription(children,a,"書き込み時のスレッドストッパーを検知して自動検索します。"));
         android.widget.Switch repeat=new android.widget.Switch(a);repeat.setText("毎回次スレを検知する");repeat.setTag(SettingLinkEntry.KEY_TAG,REPEAT_KEY);repeat.setChecked(preferences.getBoolean(REPEAT_KEY,false));children.addView(repeat);childSwitches.add(repeat);
-        childDescriptions.add(addSettingDescription(children,a,"OFFでは同じスレで一度だけ検索します。ONでは更新などで終了条件を検知するたびに検索します。"));
+        childDescriptions.add(addSettingDescription(children,a,"OFFでは同じスレで一度だけ自動検索をします。ONでは更新などで終了条件を検知するたびに自動検索します。"));
         android.widget.Switch autoMove=new android.widget.Switch(a);autoMove.setText("次スレ候補へ自動移動する");autoMove.setTag(SettingLinkEntry.KEY_TAG,AUTO_MOVE_KEY);autoMove.setChecked(preferences.getBoolean(AUTO_MOVE_KEY,true));children.addView(autoMove);childSwitches.add(autoMove);
         childDescriptions.add(addSettingDescription(children,a,"ONでは候補を表示して10秒後に最有力候補へ移動します。候補を選ぶと即時移動します。"));
         android.widget.Switch datThreads=new android.widget.Switch(a);datThreads.setText("DAT落ち");datThreads.setTag(SettingLinkEntry.KEY_TAG,AUTO_SEARCH_DAT_THREADS_KEY);datThreads.setChecked(preferences.getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true));children.addView(datThreads);childSwitches.add(datThreads);
-        childDescriptions.add(addSettingDescription(children,a,"ONではDAT落ちしたスレも自動検索の対象にします。OFFではDAT落ちスレの自動検索・自動移動を行いません。"));
+        childDescriptions.add(addSettingDescription(children,a,"ONではDAT落ちしたスレでも自動検索を行います。OFFではDAT落ちスレでの自動検索を行いません。"));
         android.widget.Switch nextUrl=new android.widget.Switch(a);nextUrl.setText("指定レス以降のURLで自動検索");nextUrl.setTag(SettingLinkEntry.KEY_TAG,AUTO_URL_KEY);nextUrl.setChecked(preferences.getBoolean(AUTO_URL_KEY,false));children.addView(nextUrl);childSwitches.add(nextUrl);
         childDescriptions.add(addSettingDescription(children,a,"下の開始レス番号以降のレス本文にある同じ掲示板のURLを検知し、自動検索を始めます。"));
         childDescriptions.add(addSettingDescription(children,a,"開始レス番号（初期値 950）\n1〜10000の数字を指定します。指定したレス番号以降の本文からURLを探します。"));
@@ -478,32 +478,33 @@ public final class RelatedThreads {
     /** Observe a native inline post error; Edge's error UI differs from 5ch's stopper text. */
     public static void onPostingError(Object owner,CharSequence message){
         if(message==null||message.toString().trim().isEmpty())return;
+        String normalized=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
+        if(containsStopperMarker(normalized)){
+            toastPostingError(owner,"スレッドストッパーを検知（インライン）");
+        }
         Object fragment=responseForOwner(owner);
-        if(fragment==null){toastTest("書き込みエラー検知: hook到達・表示中スレなし");return;}
+        if(fragment==null){toastPostingError(owner,"書き込みエラー検知: hook到達・表示中スレなし");return;}
         try{
             RelatedThreadRules.Source source=RelatedThreadRules.source(responseUrl(fragment));
-            if(source==null){toastTest("書き込みエラー検知: hook到達・スレURL判定不可");return;}
-            String normalized=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
+            if(source==null){toastPostingError(owner,"書き込みエラー検知: hook到達・スレURL判定不可");return;}
             if(isDatDropMessage(normalized))DAT_DROPPED_THREADS.add(source.board+"/"+source.id);
             boolean edge="https://bbs.eddibb.cc".equals(source.origin);
             boolean shitaraba=source.shitaraba;
-            boolean stopperText=((normalized.contains("スレッドストッパー")||normalized.contains("スレスト")||normalized.contains("ストッパー"))
-                    &&(normalized.contains("書き込めません")||normalized.contains("書き込みできません")||normalized.contains("書けません")))
-                    ||isDatDropMessage(normalized);
+            boolean stopperText=containsStopperMarker(normalized)||isDatDropMessage(normalized);
             boolean edgeEndText=normalized.contains("書き込めません")||normalized.contains("書き込みできません")
                     ||normalized.contains("スレッドがありません")||normalized.contains("スレッドはありません")
-                    ||normalized.contains("スレッドストッパー")
+                    ||containsStopperMarker(normalized)
                     ||isDatDropMessage(normalized)
                     ||(shitaraba&&(normalized.contains("最大レス数")||normalized.contains("最大レス")||normalized.contains("これ以上書き込め")));
             if(!((edge||shitaraba)?edgeEndText:stopperText)){
                 String sample=message.toString().replaceAll("\\s+"," ").trim();
                 if(sample.length()>36)sample=sample.substring(0,36)+"…";
-                toastTest("書き込みエラー検知: hook到達・終了条件外「"+sample+"」");return;
+                toastPostingError(owner,"書き込みエラー検知: hook到達・終了条件外「"+sample+"」");return;
             }
             String signalKey=postingErrorSignal(normalized);
-            if(signalKey==null){toastTest("書き込みエラー検知: hook到達・終了条件外");return;}
+            if(signalKey==null){toastPostingError(owner,"書き込みエラー検知: hook到達・終了条件外");return;}
             boolean ready=recordEndSignal(fragment,signalKey);
-            toastTest("書き込みエラー検知: "+(signalKey.equals(AUTO_LIMIT_SIGNAL_KEY)?"上限レス数":"スレッドストッパー")
+            toastPostingError(owner,"書き込みエラー検知: "+(signalKey.equals(AUTO_LIMIT_SIGNAL_KEY)?"上限レス数":"スレッドストッパー")
                     +(ready?"・エラー画面を閉じて検索":"・設定OFFまたはDAT落ち対象外"));
             if(ready){
                 Activity ownerActivity=Haiagaru.toolbarActivity(owner);
@@ -519,7 +520,46 @@ public final class RelatedThreads {
                     if(current!=null)MAIN.postDelayed(()->searchWhenVisible(current,20),400);
                 },450);
             }
-        }catch(Exception error){android.util.Log.w("Haiagaru","Post-error next-thread context unavailable",error);toastTest("書き込みエラー検知: hook到達・スレ判定失敗");}
+        }catch(Exception error){android.util.Log.w("Haiagaru","Post-error next-thread context unavailable",error);toastPostingError(owner,"書き込みエラー検知: hook到達・スレ判定失敗");}
+    }
+    /** Observe the native post-result callback before ChMate routes its message into Compose UI state. */
+    public static void onPostingErrorCallback(Object callback,Object result){
+        if(callback==null||result==null)return;
+        Object fragment=null;
+        try{
+            for(java.lang.reflect.Field field:callback.getClass().getDeclaredFields()){
+                if(!field.getType().getName().equals("jp.syoboi.a2chMate.feature.resedit.ResEditFragment"))continue;
+                field.setAccessible(true);fragment=field.get(callback);break;
+            }
+        }catch(Exception error){android.util.Log.w("Haiagaru","Post-result fragment lookup failed",error);}
+        if(fragment==null)return;
+        String message=null;
+        if(result instanceof Throwable){
+            Throwable error=(Throwable)result;
+            message=error.getMessage();if(message==null)message=error.toString();
+        }else{
+            for(java.lang.reflect.Field field:result.getClass().getDeclaredFields()){
+                if(field.getType()!=String.class)continue;
+                try{
+                    field.setAccessible(true);Object value=field.get(result);
+                    if(value instanceof String){
+                        String candidate=(String)value;
+                        String normalized=java.text.Normalizer.normalize(candidate,java.text.Normalizer.Form.NFKC)
+                                .replaceAll("\\s+","");
+                        if(postingErrorSignal(normalized)!=null){message=candidate;break;}
+                    }
+                }catch(Exception ignored){}
+            }
+        }
+        if(message!=null){
+            String normalized=java.text.Normalizer.normalize(message,java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
+            if(postingErrorSignal(normalized)!=null)onPostingError(fragment,message);
+        }
+    }
+    private static void toastPostingError(Object owner,String message){
+        Activity activity=Haiagaru.toolbarActivity(owner);
+        if(activity!=null&&!activity.isFinishing()&&!activity.isDestroyed())toastTest(activity,message);
+        else toastTest(message);
     }
     private static Object responseForOwner(Object owner){
         Activity activity=Haiagaru.toolbarActivity(owner);
@@ -570,12 +610,14 @@ public final class RelatedThreads {
     public static void onThreadStopperMessage(CharSequence message){
         if(message==null)return;
         String text=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
-        boolean stopper=text.contains("スレッドストッパー")||text.contains("スレスト")||text.contains("ストッパー");
-        if(!stopper||!(text.contains("書き込めません")||text.contains("書き込みできません")||text.contains("書けません")))return;
-        Object fragment=responseForPostingError(message);if(fragment==null){toastTest("書き込みエラー検知: ストッパー文言あり・対象スレなし");return;}
+        boolean stopper=text.contains("スレッドストッパー")||text.contains("スレスト")||text.contains("ストッパー")
+                ||isShitarabaStopperMessage(text);
+        if(!stopper||!(text.contains("書き込めません")||text.contains("書き込みできません")||text.contains("書けません")
+                ||isShitarabaStopperMessage(text)))return;
+        Object fragment=responseForPostingError(message);if(fragment==null){toastTest("書き込みエラー検知: ストッパーあり・対象スレなし");return;}
         try{
             boolean ready=recordEndSignal(fragment,AUTO_STOPPER_SIGNAL_KEY);
-            toastTest("書き込みエラー検知: ストッパー文言あり"+(ready?"・次スレ検索開始":"・追加条件待ち"));
+            toastTest("書き込みエラー検知: ストッパーあり"+(ready?"・次スレ検索開始":"・追加条件待ち"));
             if(ready)searchWhenVisible(fragment,12);
         }catch(Exception error){android.util.Log.w("Haiagaru","Thread-stopper next-thread context unavailable",error);}
     }
@@ -585,6 +627,11 @@ public final class RelatedThreads {
         CharSequence cleaned=removeInquiryCopyScript(message);
         String text=java.text.Normalizer.normalize(cleaned.toString(),java.text.Normalizer.Form.NFKC)
                 .toLowerCase(Locale.ROOT).replaceAll("\\s+","");
+        if(containsStopperMarker(text)){
+            Activity activity=dialogActivity(dialog);
+            if(activity!=null)toastTest(activity,"スレッドストッパーを検知（ダイアログ）");
+            else toastTest("スレッドストッパーを検知（ダイアログ）");
+        }
         Object fragment=responseForPostingError(dialog,message);
         if(isDatDropMessage(text)){
             markDatDropped(fragment);
@@ -663,13 +710,20 @@ public final class RelatedThreads {
         if(normalizedText==null)return null;
         String text=normalizedText.toLowerCase(Locale.ROOT);
         if(isDatDropMessage(text))return AUTO_STOPPER_SIGNAL_KEY;
-        if((text.contains("スレッドストッパー")||text.contains("スレスト")||text.contains("ストッパー"))
-                &&(text.contains("書き込めません")||text.contains("書き込みできません")||text.contains("書けません")))return AUTO_STOPPER_SIGNAL_KEY;
+        if(containsStopperMarker(text))return AUTO_STOPPER_SIGNAL_KEY;
         if(text.contains("最大レス数")||text.contains("最大レス")||text.contains("これ以上書き込め")
                 ||text.contains("上限に達")||text.contains("1000を超えて") )return AUTO_LIMIT_SIGNAL_KEY;
         // Edge/したらば can report a terminal post rejection without a 5ch stopper message.
         if(text.contains("書き込めません")||text.contains("書き込みできません"))return AUTO_STOPPER_SIGNAL_KEY;
         return null;
+    }
+    private static boolean containsStopperMarker(String normalizedText){
+        return normalizedText!=null&&(normalizedText.contains("スレッドストッパー")
+                ||normalizedText.contains("スレスト")||normalizedText.contains("ストッパー")
+                ||isShitarabaStopperMessage(normalizedText));
+    }
+    private static boolean isShitarabaStopperMessage(String normalizedText){
+        return normalizedText!=null&&Pattern.compile("投稿数\\d+:スレッドストップ(?:です)?").matcher(normalizedText).find();
     }
     private static boolean isDatDropMessage(String normalizedText){
         if(normalizedText==null)return false;

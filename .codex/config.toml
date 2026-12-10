@@ -1,0 +1,4 @@
+[mcp_servers.rea]
+command = "C:\\nvm4w\\nodejs\\node.exe"
+env = { REA_JADX_MCP_JAR = "C:\\Users\\UDON\\AppData\\Local\\REA\\Android\\jadx-headless-mcp-0.8.0-all.jar" }
+args = ["C:\\Users\\UDON\\AppData\\Local\\npm-cache\\_npx\\9b9809298fe40d2c\\node_modules\\rea-agents\\scripts\\rea.mjs", "mcp"]
