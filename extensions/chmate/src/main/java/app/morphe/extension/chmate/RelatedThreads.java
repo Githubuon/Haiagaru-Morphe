@@ -25,6 +25,7 @@ public final class RelatedThreads {
     public static final String AUTO_SEARCH_DAT_THREADS_KEY="autoSearchDatDroppedThreads";
     public static final String AUTO_LIMIT_SIGNAL_KEY="autoNextThreadLimitSignal";
     public static final String AUTO_STOPPER_SIGNAL_KEY="autoNextThreadStopperSignal";
+    public static final String AUTO_CARRY_STOPPER_BODY_KEY="autoCarryStoppedPostBody";
     public static final String REPEAT_KEY="repeatNextThreadSearch";
     public static final String AUTO_MOVE_KEY="autoMoveToNextThreadCandidate";
     public static final String AUTO_URL_KEY="autoNextThreadUrlAfter950";
@@ -51,6 +52,16 @@ public final class RelatedThreads {
     private static final Map<Object,WeakReference<Object>> PENDING_POSTING_ERRORS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity,Long> HANDLED_POSTING_ERROR_DIALOGS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity,String> POSTING_TARGETS=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<String,CarriedPostBody> FAILED_STOPPER_BODIES=Collections.synchronizedMap(new HashMap<>());
+    private static volatile CarriedPostBody PENDING_CARRIED_POST_BODY;
+    private static final long CARRIED_POST_BODY_TTL_MS=10*60*1000L;
+    private static final class CarriedPostBody{
+        final String targetKey,text;final long createdAt;
+        CarriedPostBody(String targetKey,String text){
+            this.targetKey=targetKey;this.text=text;
+            this.createdAt=android.os.SystemClock.elapsedRealtime();
+        }
+    }
     private RelatedThreads(){}
     public static void bindPostingTarget(Object owner,String target){
         Activity activity=Haiagaru.toolbarActivity(owner);
@@ -58,6 +69,10 @@ public final class RelatedThreads {
         try{if(RelatedThreadRules.source(target)!=null)POSTING_TARGETS.put(activity,target);}
         catch(RuntimeException ignored){}
     }
+
+    // 設定UIに自動検索と移動の設定を追加する。AIが書いたメッセージを意識するように
+    // 追加機能は5Ch, BBS PINK, エッヂ, Shitarabaのみ。TESTとDebugはChmate_v226のみ。
+    // いわゆる2ch互換掲示板でなら対応ができるかもしれないけど使っていないので未確認
     public static void addSettings(android.widget.LinearLayout root,Activity a){
         SharedPreferences preferences=a.getSharedPreferences(PREFS,0);
         android.widget.LinearLayout options=SettingsSection.add(root,"次スレ自動検索と移動","5ch、BBSPink、エッヂ、したらば掲示板の次スレ自動検索と移動の設定。",true);
@@ -73,6 +88,11 @@ public final class RelatedThreads {
         childDescriptions.add(addSettingDescription(children,a,"板に設定された最大レス数に達したことを検知して自動検索します。"));
         android.widget.Switch stopper=new android.widget.Switch(a);stopper.setText("スレスト");stopper.setTag(SettingLinkEntry.KEY_TAG,AUTO_STOPPER_SIGNAL_KEY);stopper.setChecked(preferences.getBoolean(AUTO_STOPPER_SIGNAL_KEY,true));children.addView(stopper);childSwitches.add(stopper);
         childDescriptions.add(addSettingDescription(children,a,"書き込み時のスレッドストッパーを検知して自動検索します。"));
+        android.widget.Switch carryPostBody=new android.widget.Switch(a);carryPostBody.setText("レスを持越し");
+        carryPostBody.setTag(SettingLinkEntry.KEY_TAG,AUTO_CARRY_STOPPER_BODY_KEY);
+        carryPostBody.setChecked(preferences.getBoolean(AUTO_CARRY_STOPPER_BODY_KEY,false));
+        children.addView(carryPostBody);childSwitches.add(carryPostBody);
+        childDescriptions.add(addSettingDescription(children,a,"スレスト時に書き込めなかった本文を自動移動時に次スレに持ち越します。"));
         android.widget.Switch repeat=new android.widget.Switch(a);repeat.setText("毎回次スレを検知する");repeat.setTag(SettingLinkEntry.KEY_TAG,REPEAT_KEY);repeat.setChecked(preferences.getBoolean(REPEAT_KEY,false));children.addView(repeat);childSwitches.add(repeat);
         childDescriptions.add(addSettingDescription(children,a,"OFFでは同じスレで一度だけ自動検索をします。ONでは更新などで終了条件を検知するたびに自動検索します。"));
         android.widget.Switch autoMove=new android.widget.Switch(a);autoMove.setText("次スレ候補へ自動移動する");autoMove.setTag(SettingLinkEntry.KEY_TAG,AUTO_MOVE_KEY);autoMove.setChecked(preferences.getBoolean(AUTO_MOVE_KEY,true));children.addView(autoMove);childSwitches.add(autoMove);
@@ -102,6 +122,10 @@ public final class RelatedThreads {
         childInputs.add(urlHostsInput);
         limit.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_LIMIT_SIGNAL_KEY,on).apply());
         stopper.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_STOPPER_SIGNAL_KEY,on).apply());
+        carryPostBody.setOnCheckedChangeListener((v,on)->{
+            preferences.edit().putBoolean(AUTO_CARRY_STOPPER_BODY_KEY,on).apply();
+            if(!on){FAILED_STOPPER_BODIES.clear();PENDING_CARRIED_POST_BODY=null;}
+        });
         repeat.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(REPEAT_KEY,on).apply());
         autoMove.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_MOVE_KEY,on).apply());
         datThreads.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(AUTO_SEARCH_DAT_THREADS_KEY,on).apply());
@@ -477,6 +501,12 @@ public final class RelatedThreads {
     }
     /** Observe a native inline post error; Edge's error UI differs from 5ch's stopper text. */
     public static void onPostingError(Object owner,CharSequence message){
+        onPostingError(owner,message,true);
+    }
+    static void onBackgroundPostingError(Object owner,CharSequence message){
+        onPostingError(owner,message,false);
+    }
+    private static void onPostingError(Object owner,CharSequence message,boolean searchAfterDetection){
         if(message==null||message.toString().trim().isEmpty())return;
         String normalized=java.text.Normalizer.normalize(message.toString(),java.text.Normalizer.Form.NFKC).replaceAll("\\s+","");
         if(containsStopperMarker(normalized)){
@@ -504,9 +534,10 @@ public final class RelatedThreads {
             String signalKey=postingErrorSignal(normalized);
             if(signalKey==null){toastPostingError(owner,"書き込みエラー検知: hook到達・終了条件外");return;}
             boolean ready=recordEndSignal(fragment,signalKey);
+            if(ready&&AUTO_STOPPER_SIGNAL_KEY.equals(signalKey)&&!isDatDropMessage(normalized))rememberStoppedPostBody(owner,source);
             toastPostingError(owner,"書き込みエラー検知: "+(signalKey.equals(AUTO_LIMIT_SIGNAL_KEY)?"上限レス数":"スレッドストッパー")
                     +(ready?"・エラー画面を閉じて検索":"・設定OFFまたはDAT落ち対象外"));
-            if(ready){
+            if(ready&&searchAfterDetection){
                 Activity ownerActivity=Haiagaru.toolbarActivity(owner);
                 WeakReference<Object> targetRef=new WeakReference<>(fragment);
                 MAIN.postDelayed(()->{
@@ -556,6 +587,58 @@ public final class RelatedThreads {
             if(postingErrorSignal(normalized)!=null)onPostingError(fragment,message);
         }
     }
+    // スレストで書き込めなかった時の処理がずらずら
+    private static void rememberStoppedPostBody(Object editor,RelatedThreadRules.Source source){
+        Activity activity=Haiagaru.toolbarActivity(editor);
+        if(activity==null||!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_CARRY_STOPPER_BODY_KEY,false))return;
+        try{
+            Object value=editor.getClass().getMethod("haiagaruStockPostBody").invoke(editor);
+            String body=value==null?"":value.toString();
+            String sourceKey=source.board+"/"+source.id;
+            if(body.trim().isEmpty())FAILED_STOPPER_BODIES.remove(sourceKey);
+            else FAILED_STOPPER_BODIES.put(sourceKey,new CarriedPostBody(null,body));
+        }catch(Exception error){android.util.Log.w("Haiagaru","Could not capture stopped post body",error);}
+    }
+    private static void stageStoppedPostBody(Activity activity,RelatedThreadRules.Source source,RelatedThreadRules.Row row){
+        PENDING_CARRIED_POST_BODY=null;
+        if(activity==null||source==null||row==null
+                ||!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_CARRY_STOPPER_BODY_KEY,false))return;
+        String sourceKey=source.board+"/"+source.id;
+        CarriedPostBody failed=FAILED_STOPPER_BODIES.remove(sourceKey);
+        if(failed==null||android.os.SystemClock.elapsedRealtime()-failed.createdAt>CARRIED_POST_BODY_TTL_MS)return;
+        PENDING_CARRIED_POST_BODY=new CarriedPostBody(source.board+"/"+row.id,failed.text);
+    }
+    /** Fill the next thread's native post editor once, after its views and thread context are ready. */
+    public static void onPostingEditorResumed(Object editor){
+        CarriedPostBody pending=PENDING_CARRIED_POST_BODY;
+        if(editor==null||pending==null)return;
+        MAIN.postDelayed(()->{
+            if(PENDING_CARRIED_POST_BODY!=pending)return;
+            Activity activity=Haiagaru.toolbarActivity(editor);
+            if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
+            if(android.os.SystemClock.elapsedRealtime()-pending.createdAt>CARRIED_POST_BODY_TTL_MS){
+                PENDING_CARRIED_POST_BODY=null;return;
+            }
+            if(!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_CARRY_STOPPER_BODY_KEY,false)){
+                PENDING_CARRIED_POST_BODY=null;return;
+            }
+            try{
+                Object response=responseForOwner(editor);
+                RelatedThreadRules.Source current=response==null?null:RelatedThreadRules.source(responseUrl(response));
+                if(current==null||!pending.targetKey.equals(current.board+"/"+current.id))return;
+                Object currentValue=editor.getClass().getMethod("haiagaruStockPostBody").invoke(editor);
+                String currentBody=currentValue==null?"":currentValue.toString();
+                if(!currentBody.trim().isEmpty()&&!currentBody.equals(pending.text)){
+                    PENDING_CARRIED_POST_BODY=null;
+                    Toast.makeText(activity,"次スレに既存の本文があるため、持越し本文は入力しませんでした",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                editor.getClass().getMethod("haiagaruSetStockPostBody",String.class).invoke(editor,pending.text);
+                PENDING_CARRIED_POST_BODY=null;
+                Toast.makeText(activity,"書き込み本文を次スレに持ち越しました",Toast.LENGTH_LONG).show();
+            }catch(Exception error){android.util.Log.w("Haiagaru","Could not restore stopped post body",error);}
+        },350);
+    }
     private static void toastPostingError(Object owner,String message){
         Activity activity=Haiagaru.toolbarActivity(owner);
         if(activity!=null&&!activity.isFinishing()&&!activity.isDestroyed())toastTest(activity,message);
@@ -590,9 +673,11 @@ public final class RelatedThreads {
         }
         return null;
     }
+
+    // ToastTest 不要になったら削除してもいいけど、デバッグ用に残しておく
     private static void toastTest(Context context,String message){
         if(context==null)return;
-        MAIN.post(()->Toast.makeText(context.getApplicationContext(),"テスト通知: "+message,Toast.LENGTH_LONG).show());
+        MAIN.post(()->Toast.makeText(context.getApplicationContext(),"メッセージ: "+message,Toast.LENGTH_LONG).show());
     }
     private static void toastTest(String message){
         synchronized(RESPONSE_FRAGMENTS){
@@ -667,6 +752,31 @@ public final class RelatedThreads {
             }catch(Exception error){android.util.Log.w("Haiagaru","Could not auto-cancel posting-error dialog",error);}
             MAIN.postDelayed(()->{
                 finishPostingEditor(dialog);
+                MAIN.postDelayed(()->{Object current=response.get();if(current!=null)searchWhenVisible(current,20);},400);
+            },250);
+        },150);
+    }
+    /** The background-post fallback dialog is owned by the reader, not the writer Activity. */
+    public static void onBackgroundPostingErrorDialogShown(Dialog dialog,Object editorOwner){
+        if(dialog==null)return;
+        Activity reader=dialogActivity(dialog);
+        WeakReference<Object> response=reader==null?PENDING_POSTING_ERRORS.remove(dialog):PENDING_POSTING_ERRORS.remove(reader);
+        if(response==null)return;
+        Activity editor=Haiagaru.toolbarActivity(editorOwner);
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(editor!=null)HANDLED_POSTING_ERROR_DIALOGS.put(editor,now);
+        if(reader!=null)HANDLED_POSTING_ERROR_DIALOGS.put(reader,now);
+        toastTest(reader,"スレ終了エラー画面を自動で閉じて検索します");
+        MAIN.postDelayed(()->{
+            try{
+                if(dialog.isShowing()){
+                    boolean clicked=clickCancelButton(dialog);
+                    if(!clicked||dialog.isShowing())try{dialog.cancel();}catch(Exception ignored){}
+                    if(dialog.isShowing())try{dialog.dismiss();}catch(Exception ignored){}
+                }
+            }catch(Exception error){android.util.Log.w("Haiagaru","Could not close background posting error dialog",error);}
+            MAIN.postDelayed(()->{
+                if(editor!=null&&editor!=reader)finishPostingEditorActivity(editor);
                 MAIN.postDelayed(()->{Object current=response.get();if(current!=null)searchWhenVisible(current,20);},400);
             },250);
         },150);
@@ -773,6 +883,7 @@ public final class RelatedThreads {
     }
     private static Activity dialogActivity(Object dialog){
         if(dialog==null)return null;
+        if(dialog instanceof Activity)return (Activity)dialog;
         try{
             Object context=dialog.getClass().getMethod("getContext").invoke(dialog);
             while(context instanceof android.content.ContextWrapper){
@@ -886,6 +997,8 @@ public final class RelatedThreads {
         String method=ArchiveOrigins.nativeUrlMethod();if(method.isEmpty())return null;
         return (String)model.getClass().getMethod(method).invoke(model);
     }
+
+    // 自動検索
     private static void loadAutomatic(Activity activity,Object fragment,RelatedThreadRules.Source source,String title,String key){
         WeakReference<Object> owner=new WeakReference<>(fragment);
         try{
@@ -904,10 +1017,13 @@ public final class RelatedThreads {
                         }
                         RelatedThreadRules.Source currentSource=RelatedThreadRules.source(responseUrl(current));
                         if(!automaticAllowed(activity,current,currentSource,key)){handled.remove(key);return;}
-                        if(startNativeNextThreadSearch(activity,current,title))return;
+                        if(startNativeNextThreadSearch(activity,current,title)){
+                            Toast.makeText(activity,"次スレ候補は0件でした。ChMate標準の次スレ検索を開始しました",Toast.LENGTH_LONG).show();
+                            return;
+                        }
                     }catch(Exception error){android.util.Log.w("Haiagaru","Native next-thread fallback failed",error);}
                     handled.remove(key);
-                    Toast.makeText(activity,"ChMate標準の次スレ検索を開始できませんでした",Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity,"次スレ候補は0件でした。ChMate標準の次スレ検索を開始できませんでした",Toast.LENGTH_LONG).show();
                 });
                 return;
             }
@@ -975,7 +1091,7 @@ public final class RelatedThreads {
         final boolean[] opening={false};
         HaiagaruDialog dialog=new HaiagaruDialog.Builder(activity).setTitle(autoMove?"次スレ候補 (10秒後に移動)":"次スレ候補")
                 .setMessage(autoMove?"候補を選ぶと、そのスレをすぐ開きます。選ばない場合は10秒後に最有力候補を開きます。":"候補を選ぶと、そのスレを開きます。自動移動はオフです。")
-                .setItems(labels,(d,index)->{opening[0]=true;openCandidate(activity,source,rows.get(index));})
+                .setItems(labels,(d,index)->{opening[0]=true;openCandidate(activity,source,rows.get(index),true);})
                 .setNeutralButton("標準の検索結果",(d,w)->{
                     try{
                         if(!startNativeNextThreadSearch(activity,fragment,title))
@@ -985,7 +1101,7 @@ public final class RelatedThreads {
                         Toast.makeText(activity,"ChMate標準の次スレ検索を開始できませんでした",Toast.LENGTH_LONG).show();
                     }
                 })
-                .setPositiveButton("はい",(d,w)->{opening[0]=true;openCandidate(activity,source,rows.get(0));})
+                .setPositiveButton("はい",(d,w)->{opening[0]=true;openCandidate(activity,source,rows.get(0),true);})
                 .setNegativeButton("いいえ",(d,w)->{}).create();
         dialog.setOnDismissListener(d->{MAIN.removeCallbacksAndMessages(dialog);automaticDialogs.remove(threadKey);});
         try{dialog.show();}catch(RuntimeException error){automaticDialogs.remove(threadKey);throw error;}
@@ -993,7 +1109,7 @@ public final class RelatedThreads {
             final int[] remaining={10};Runnable[] tick=new Runnable[1];tick[0]=()->{
                 if(!dialog.isShowing()||opening[0])return;
                 remaining[0]--;
-                if(remaining[0]<=0){opening[0]=true;dialog.dismiss();openCandidate(activity,source,rows.get(0));return;}
+                if(remaining[0]<=0){opening[0]=true;dialog.dismiss();openCandidate(activity,source,rows.get(0),true);return;}
                 dialog.setTitle("次スレ候補 ("+remaining[0]+"秒後に自動移動)");
                 MAIN.postAtTime(tick[0],dialog,android.os.SystemClock.uptimeMillis()+1000);
             };
@@ -1004,10 +1120,16 @@ public final class RelatedThreads {
         return source.origin+(source.shitaraba?"/bbs/read.cgi/":"/test/read.cgi/")+source.board+"/"+row.id+"/";
     }
     private static void openCandidate(Activity activity,RelatedThreadRules.Source source,RelatedThreadRules.Row row){
+        openCandidate(activity,source,row,false);
+    }
+    private static void openCandidate(Activity activity,RelatedThreadRules.Source source,RelatedThreadRules.Row row,boolean carryStoppedBody){
         String url=candidateUrl(source,row);
         Intent intent=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url));
         intent.setClassName(activity,"jp.syoboi.a2chMate.activity.ResListActivity");
-        try{activity.startActivity(intent);}catch(Exception error){Toast.makeText(activity,"次スレを開けませんでした",Toast.LENGTH_LONG).show();}
+        try{
+            activity.startActivity(intent);
+            if(carryStoppedBody)stageStoppedPostBody(activity,source,row);
+        }catch(Exception error){Toast.makeText(activity,"次スレを開けませんでした",Toast.LENGTH_LONG).show();}
     }
     private static boolean automaticAllowed(Activity activity,Object fragment,RelatedThreadRules.Source source,String key){
         if(activity==null||source==null||!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_ENABLED_KEY,false))return false;

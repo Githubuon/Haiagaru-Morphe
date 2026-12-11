@@ -540,6 +540,7 @@ public final class BackgroundPostingUi {
         Activity parent = binding.parent.get();
         clearStatusToast(parent);
         if (editor != null && validParent(editor, parent)) {
+            RelatedThreads.onBackgroundPostingError(binding.fragment.get(), detail);
             MAIN.postDelayed(() -> showFailureInReader(binding, detail), 80);
         }
     }
@@ -551,12 +552,18 @@ public final class BackgroundPostingUi {
         String message = "書き込みに失敗しました。入力内容は保持されています。";
         if (detail != null && !detail.isEmpty()) message += "\n\n" + detail;
         try {
-            new android.app.AlertDialog.Builder(parent)
+            // This dialog is created by the extension, outside the APK call sites
+            // instrumented by ExternalBoardAuthPatch. Route its text and lifecycle
+            // through the same stopper detector as ChMate's native error dialog.
+            CharSequence dialogMessage=RelatedThreads.preparePostingErrorDialog(parent,message);
+            android.app.AlertDialog errorDialog=new android.app.AlertDialog.Builder(parent)
                     .setTitle("書き込みエラー")
-                    .setMessage(message)
+                    .setMessage(dialogMessage)
                     .setNegativeButton("閉じる", null)
                     .setPositiveButton("投稿画面を開く", (dialog, which) -> reopen(editor, parent))
-                    .show();
+                    .create();
+            errorDialog.show();
+            RelatedThreads.onBackgroundPostingErrorDialogShown(errorDialog, binding.fragment.get());
             android.util.Log.i(TAG, "Native post error shown in the reader");
         } catch (Throwable unavailable) {
             android.util.Log.w(TAG, "Could not show post error in the reader", unavailable);

@@ -214,6 +214,16 @@ internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
     }.takeLast(2)
     check(titleFields.size == 2 && titleFields[0].definingClass == editor.type
             && titleFields[1].definingClass == titleFields[0].type) { "$version native draft title binding changed" }
+    val bodyRead = draftInstructions.indexOfLast {
+        val ref = (it as? ReferenceInstruction)?.reference as? MethodReference
+        ref?.definingClass == "Landroid/widget/EditText;" && ref.name == "getText"
+    }
+    check(bodyRead > titleRead) { "$version native draft body read missing" }
+    val bodyFields = draftInstructions.take(bodyRead).mapNotNull {
+        (it as? ReferenceInstruction)?.reference as? FieldReference
+    }.takeLast(2)
+    check(bodyFields.size == 2 && bodyFields[0].definingClass == editor.type
+            && bodyFields[1].definingClass == bodyFields[0].type) { "$version native draft body binding changed" }
     editor.methods.add(MutableMethod(ImmutableMethod(editor.type,"haiagaruStockPostTitle",emptyList(),"Ljava/lang/String;",
         0x1,emptySet(),emptySet(),ImmutableMethodImplementation(2,emptyList(),emptyList(),emptyList()))).apply {
         addInstructions(0,"""
@@ -236,6 +246,28 @@ internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
             return-void
         """.trimIndent())
     })
+    editor.methods.add(MutableMethod(ImmutableMethod(editor.type,"haiagaruStockPostBody",emptyList(),"Ljava/lang/String;",
+        0x1,emptySet(),emptySet(),ImmutableMethodImplementation(2,emptyList(),emptyList(),emptyList()))).apply {
+        addInstructions(0,"""
+            iget-object v0, p0, ${bodyFields[0]}
+            iget-object v0, v0, ${bodyFields[1]}
+            invoke-virtual {v0}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
+            move-result-object v0
+            invoke-virtual {v0}, Ljava/lang/Object;->toString()Ljava/lang/String;
+            move-result-object v0
+            return-object v0
+        """.trimIndent())
+    })
+    editor.methods.add(MutableMethod(ImmutableMethod(editor.type,"haiagaruSetStockPostBody",listOf(
+        com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Ljava/lang/String;",emptySet(),null)),"V",
+        0x1,emptySet(),emptySet(),ImmutableMethodImplementation(3,emptyList(),emptyList(),emptyList()))).apply {
+        addInstructions(0,"""
+            iget-object v0, p0, ${bodyFields[0]}
+            iget-object v0, v0, ${bodyFields[1]}
+            invoke-virtual {v0, p1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+            return-void
+        """.trimIndent())
+    })
     editor.methods.add(MutableMethod(ImmutableMethod(editor.type,"haiagaruSaveExternalDraft",emptyList(),"V",
         0x1,emptySet(),emptySet(),ImmutableMethodImplementation(2,emptyList(),emptyList(),emptyList()))).apply {
         addInstructions(0,"""
@@ -244,6 +276,10 @@ internal fun BytecodePatchContext.patchExternalBoardAuth(version: String) {
             return-void
         """.trimIndent())
     })
+    val editorResume=editor.methods.single { it.name=="onResume"&&it.parameterTypes.isEmpty()&&it.returnType=="V" }
+    editorResume.addInstructions(0,"""
+        invoke-static/range {p0 .. p0}, $RELATED_THREADS->onPostingEditorResumed(Ljava/lang/Object;)V
+    """.trimIndent())
     val draftStore=when(version){
         "0.8.10.191 dev" -> Triple("Lo/n9;","Lo/n7;","d")
         "0.8.10.226 dev" -> Triple("Lo/getTileModeX;","Lo/setBorderWidth;","c")
