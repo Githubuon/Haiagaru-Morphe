@@ -31,6 +31,7 @@ public final class BrowsingHistory {
     private static final LinkedHashMap<String,DeletedHistory> deletedHistory=new LinkedHashMap<>();
     private static final LinkedHashMap<String,DeletedHistory> archivedThreads=new LinkedHashMap<>();
     private static final ThreadLocal<HistoryDelete> HISTORY_DELETE=new ThreadLocal<>();
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final class HistoryDelete {
         final Object fragment;final int mode;final long id,visited;final String board;
         HistoryDelete(Object f,int m,long i,String b,long v){fragment=f;mode=m;id=i;board=b;visited=v;}
@@ -83,31 +84,96 @@ public final class BrowsingHistory {
         // A later reopen receives a newer native visit timestamp and is allowed back.
         if(visited<=0)visited=System.currentTimeMillis();
         final long removedVisited=visited;
+        final boolean legacy = !"0.8.10.242 dev".equals(RuntimeVersion.get(context));
+        // Publish the deletion before a native list callback can deliver its stale snapshot.
+        if (legacy) markArchived(board,threadId);
         Runnable update=()->{
             // The native delete caller still holds adapter positions until it
             // returns. Mutating its source in that stack can remove the next
             // row or leave a stale selection after the final starred row.
-            markArchived(board,threadId);
-            try{HiddenDroppedThreads.removeRememberedThread(board,threadId,true);}
+            if (!legacy) markArchived(board,threadId);
+            try{HiddenDroppedThreads.removeRememberedThread(board,threadId,true,legacy);}
             catch(RuntimeException error){Log.w("Haiagaru","Deleted history source update unavailable",error);}
             try{removeDeletedHistoryThread(board,threadId,removedVisited);}
             catch(RuntimeException error){Log.w("Haiagaru","Deleted history display update unavailable",error);}
             // A covered HOME fragment can still own the live adapter in tablet
             // mode and when a separate thread Activity is closing.
-            if (context != null && !"0.8.10.242 dev".equals(RuntimeVersion.get(context))) {
+            if (legacy) {
                 List<Legacy> tracked;
                 synchronized (legacyFragments) { tracked = new ArrayList<>(legacyFragments); }
+                java.util.IdentityHashMap<Object,Integer> fragments = new java.util.IdentityHashMap<>();
+                for (Object fragment : GlobalSearchHome.liveHomes()) fragments.put(fragment, 0);
                 for (Legacy entry : tracked) {
                     Object fragment = entry.fragment.get();
-                    if (fragment != null && fullDeleteMode(entry.mode))
-                        applyLegacy(fragment, entry.mode);
+                    if (fragment != null) fragments.put(fragment, entry.mode);
+                }
+                for (Map.Entry<Object,Integer> entry : fragments.entrySet()) {
+                    refreshLegacyDeletion(entry.getKey(), entry.getValue());
                 }
             } else {
                 for (Activity home : GlobalSearchHome.activitiesForLabels()) refreshVisible(home);
             }
         };
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(update);
+        MAIN.post(update);
     }
+    static void legacyHomeResumed(Object fragment) {
+        if (!legacyHome(fragment)) return;
+        if (hasArchivedThreads()) refreshLegacyDeletion(fragment, trackedLegacyMode(fragment));
+        if (!fragment.getClass().getName().equals("o.r8lambdaTb_p0z6z2AqSZIga1YhmAVmiTPk")) return;
+        MAIN.post(() -> {
+            int mode = HomeThreadOrder.mode(fragment);
+            if (mode == 0) mode = trackedLegacyMode(fragment);
+            if (!HiddenDroppedThreads.historyMode(mode)) return;
+            try {
+                View root = (View) fragment.getClass().getMethod("getView").invoke(fragment);
+                if (root == null || !root.isShown() ||
+                        !Boolean.TRUE.equals(fragment.getClass().getMethod("isResumed").invoke(fragment))) return;
+                java.lang.reflect.Method rebuild = fragment.getClass().getDeclaredMethod("a", int.class, boolean.class);
+                rebuild.setAccessible(true);
+                rebuild.invoke(fragment, mode, true);
+            } catch (ReflectiveOperationException error) {
+                Log.w("Haiagaru", "191 browsing history could not be refreshed after returning", error);
+            }
+        });
+    }
+
+    private static boolean legacyHome(Object fragment) {
+        if (fragment == null) return false;
+        String name = fragment.getClass().getName();
+        return name.equals("o.r8lambdaTb_p0z6z2AqSZIga1YhmAVmiTPk")
+                || name.equals("jp.syoboi.a2chMate.fragment.HomeFragment");
+    }
+
+    static List<?> legacyIncomingRows(Object fragment, List<?> rows) {
+        if (!hasArchivedThreads()) return rows;
+        return withoutArchivedThreads(rows, trackedLegacyMode(fragment), true);
+    }
+
+    private static boolean hasArchivedThreads() {
+        synchronized (archivedThreads) { return !archivedThreads.isEmpty(); }
+    }
+
+    private static void refreshLegacyDeletion(Object fragment, int trackedMode) {
+        if (!legacyHome(fragment)) return;
+        int mode = HomeThreadOrder.mode(fragment);
+        if (mode == 0) mode = trackedMode;
+        if (!fullDeleteMode(mode, true)) return;
+        prepareLegacy(fragment, mode);
+        try {
+            boolean old = fragment.getClass().getName().equals("o.r8lambdaTb_p0z6z2AqSZIga1YhmAVmiTPk");
+            Object adapter = field(fragment, old ? "e" : "i").get(fragment);
+            if (!(adapter instanceof BaseAdapter)) return;
+            // The reader can close after HOME's last sort. Inspect the actual visible rows,
+            // which can differ from the projection or the source kept for a later rebuild.
+            Object rows = field(adapter, old ? "j" : "d").get(adapter);
+            if (rows instanceof List<?> && withoutArchivedThreads((List<?>)rows, mode, true) != rows) {
+                applyLegacy(fragment, mode);
+            }
+        } catch (Exception error) {
+            Log.w("Haiagaru", "Deleted thread HOME refresh unavailable", error);
+        }
+    }
+
     private static long historyVisited(String board,long threadId){
         String key=board+"\n"+threadId;long result=0;
         synchronized(displays){
@@ -173,7 +239,7 @@ public final class BrowsingHistory {
     private static List<?> projectModern(List<?> input,int mode) {
         int revision=orderRevision(mode);
         List<?> result=transformValues(input,mode);
-        if(input==null||Math.abs(mode)==104)return result;
+        if(input==null)return result;
         // A display-owned copy lets ON/OFF refresh without editing the native model.
         DisplayRows copy=new DisplayRows(result,input,mode,revision);
         synchronized(displays){
@@ -184,20 +250,21 @@ public final class BrowsingHistory {
         return copy;
     }
     private static List<?> transformValues(List<?> input,int mode){
-        return transformValues(input, mode, null);
+        return transformValues(input, mode, null, false);
     }
 
-    private static List<?> transformValues(List<?> input,int mode,HomeThreadOrder.ProjectionBatch batch){
+    private static List<?> transformValues(List<?> input,int mode,HomeThreadOrder.ProjectionBatch batch,boolean legacy){
         boolean search = GlobalSearchHome.isModernSearchResult(input);
-        input=withoutArchivedThreads(GlobalSearchHome.rows(input),mode);
+        input=withoutArchivedThreads(GlobalSearchHome.rows(input),mode,legacy);
         if(HiddenDroppedThreads.historyMode(mode))input=withoutRecentlyDeleted(input);
         input=HiddenDroppedThreads.filter(input,mode);
         if (search) return HomeThreadOrder.applyModernSearch(input, mode);
+        if (UnreadThreadVisibility.active(mode)) input = UnreadThreadVisibility.filter(input, mode);
         // Native HOME IDs: 101 = unread, 103 = browsing history, 104 = posted.
         // Never override unread sorting (including its native board-sort option).
         if (input == null || Math.abs(mode) != 103 || !enabled()) return HomeThreadOrder.apply(input,mode,batch);
         try {
-            return HomeThreadOrder.apply(BrowsingHistoryOrder.arrange(input, new BrowsingHistoryOrder.Access<Object>() {
+            BrowsingHistoryOrder.Access<Object> access = new BrowsingHistoryOrder.Access<Object>() {
                 @Override public String board(Object row) throws Exception {
                     if (row == null) return null;
                     String name = row.getClass().getName();
@@ -215,18 +282,40 @@ public final class BrowsingHistory {
                     return field(row, name.equals("o.onAdDisplayed$setIcon") ? "c"
                             : name.equals("o.Yy2$open") ? "e" : "d").getLong(row);
                 }
-            }, BrowsingHistoryOrder.cutoff(System.currentTimeMillis(), days(), TimeZone.getDefault())),mode);
+            };
+            long cutoff = BrowsingHistoryOrder.cutoff(System.currentTimeMillis(), days(), TimeZone.getDefault());
+            List<?> ordered = legacy ? BrowsingHistoryOrder.arrange(input, access, cutoff)
+                    : groupWithinTimeHeadings(input, access, cutoff);
+            return HomeThreadOrder.apply(ordered, mode);
         } catch (Exception error) {
             Log.w("Haiagaru", "Browsing history grouping left native list unchanged", error);
             return input;
         }
+    }
+    private static List<?> groupWithinTimeHeadings(List<?> input, BrowsingHistoryOrder.Access<Object> access,
+            long cutoff) throws Exception {
+        List<Object> rows = new ArrayList<>(input.size());
+        int start = 0;
+        Object heading = null;
+        for (int i = 0; i <= input.size(); i++) {
+            if (i != input.size() && !HiddenDroppedThreads.timeHeading(input.get(i))) continue;
+            List<?> section = BrowsingHistoryOrder.arrange(input.subList(start, i), access, cutoff);
+            if (!section.isEmpty()) {
+                if (heading != null) rows.add(heading);
+                rows.addAll(section);
+            }
+            if (i == input.size()) break;
+            heading = input.get(i);
+            start = i + 1;
+        }
+        return rows;
     }
     /** Keep a successful native deletion out of cached display/source copies until it is re-read. */
     static void removeDeletedHistoryThread(String board,long threadId,long visited){
         if(board==null||threadId<=0)return;
         String key=board+"\n"+threadId;long now=System.currentTimeMillis();
         synchronized(deletedHistory){
-            deletedHistory.put(key,new DeletedHistory(Math.max(0,visited),now+7L*24*60*60*1000));
+            deletedHistory.put(key,new DeletedHistory(Math.max(now,visited),now+7L*24*60*60*1000));
             while(deletedHistory.size()>512)deletedHistory.remove(deletedHistory.keySet().iterator().next());
         }
         synchronized(displays){
@@ -237,9 +326,15 @@ public final class BrowsingHistory {
                 HiddenDroppedThreads.removeHistoryRows(source,board,threadId);
                 HiddenDroppedThreads.removeEmptyTimeHeadings(source);
                 display.source=source;
-                List<Object> output=display.output.get();if(output==null)continue;
-                HiddenDroppedThreads.removeHistoryRows(output,board,threadId);
-                HiddenDroppedThreads.removeEmptyTimeHeadings(output);
+                // The 242 AsyncListDiffer may still read the last submission on its worker.
+                // Only edit the projection source; the next submission gets a fresh list.
+            }
+        }
+        // Invalidate projections produced before this deletion but not yet submitted.
+        synchronized (orderRevisions) {
+            for (int mode : new int[]{100, 101, 102, 103, 108, 109}) {
+                orderRevisions.put(mode, orderRevisions.getOrDefault(mode, 0) + 1);
+                orderRevisions.put(-mode, orderRevisions.getOrDefault(-mode, 0) + 1);
             }
         }
     }
@@ -250,14 +345,15 @@ public final class BrowsingHistory {
             while(archivedThreads.size()>512)archivedThreads.remove(archivedThreads.keySet().iterator().next());
         }
     }
-    static boolean fullDeleteMode(int mode) {
+    static boolean fullDeleteMode(int mode, boolean legacy) {
         int screen = HomeThreadOrder.logicalMode(mode);
         return screen == 100 || screen == 101 || screen == 102 || screen == 103
-                || screen == 108 || screen == 109;
+                || screen == 108 || screen == 109 || (legacy && screen == 104);
     }
-    static List<?> withoutArchivedThreads(List<?> rows,int mode){
-        // Removing a thread log does not remove its saved posts or drafts.
-        if(rows==null||!fullDeleteMode(mode))return rows;
+    static List<?> withoutArchivedThreads(List<?> rows,int mode,boolean legacy){
+        // In legacy post history the thread summary uses a thread row. Sent posts
+        // and drafts have separate row types without a HomeThreadOrder thread key.
+        if(rows==null||!fullDeleteMode(mode,legacy))return rows;
         synchronized(archivedThreads){
             if(archivedThreads.isEmpty())return rows;
             long now=System.currentTimeMillis();
@@ -270,6 +366,8 @@ public final class BrowsingHistory {
                     if(kept==null)kept=new ArrayList<>(rows.subList(0,i));
                 }else if(kept!=null)kept.add(row);
             }
+            if(kept!=null&&HomeThreadOrder.logicalMode(mode)==104)HiddenDroppedThreads.removeEmptyPostHeadings(kept);
+            if(kept!=null&&HiddenDroppedThreads.historyMode(mode))HiddenDroppedThreads.removeEmptyTimeHeadings(kept);
             return kept==null?rows:kept;
         }
     }
@@ -300,6 +398,7 @@ public final class BrowsingHistory {
                     if(kept==null){kept=new ArrayList<>(rows.size());for(int i=0;i<index;i++)kept.add(rows.get(i));}
                 }else if(kept!=null)kept.add(row);
             }
+            if(kept!=null)HiddenDroppedThreads.removeEmptyTimeHeadings(kept);
             return kept==null?rows:kept;
         }
     }
@@ -388,11 +487,17 @@ public final class BrowsingHistory {
                         Haiagaru.applicationContextForExtension(), source)) alreadyProjected = false;
                 // Notification must preserve the native search result/order. The full sort
                 // path restores from its source; the final boundary only removes dropped rows.
-                List<?> ordered = group ? transformValues(source, mode, batch)
+                List<?> ordered = group ? transformValues(source, mode, batch, true)
                         : HiddenDroppedThreads.active(mode) && HiddenDroppedThreads.target(mode)
                                 ? HiddenDroppedThreads.filter((List<?>)original, mode) : source;
                 // transformValues already runs both passes for the full sort.
-                if(!group){ordered=withoutArchivedThreads(GlobalSearchHome.rows(ordered),mode);ordered=HomeThreadOrder.apply(ordered,mode,batch);}
+                if(!group){
+                    ordered=withoutArchivedThreads(GlobalSearchHome.rows(ordered),mode,true);
+                    if(HiddenDroppedThreads.historyMode(mode))ordered=withoutRecentlyDeleted(ordered);
+                    if (UnreadThreadVisibility.active(mode))
+                        ordered = UnreadThreadVisibility.filter(ordered, mode);
+                    ordered=HomeThreadOrder.apply(ordered,mode,batch);
+                }
                 List<?> expanded=HomeThreadOrder.expandedForDisplay();
                 if(expanded!=null)expandedCopies.put(original,expanded);
                 if(expanded!=null)foldSources.computeIfAbsent(adapter,k->new java.util.HashMap<>()).put(fields[i],expanded);
@@ -440,12 +545,12 @@ public final class BrowsingHistory {
         return rows instanceof DisplayRows ? ((DisplayRows)rows).display : null;
     }
 
-    private static Display modernDisplay(Object adapter, int mode) throws ReflectiveOperationException {
+    private static Display modernDisplay(Object adapter, Integer mode) throws ReflectiveOperationException {
         if (adapter == null || !adapter.getClass().getName().equals("o.ModuleInstallStatusCodes")) return null;
         Object differ = NativeFields.find(adapter.getClass().getSuperclass(), "b").get(adapter);
         Display display;
         synchronized (modernSubmissions) { display = modernSubmissions.get(differ); }
-        return display != null && display.mode == mode ? display : null;
+        return display != null && (mode == null || display.mode == mode) ? display : null;
     }
 
     static List<?> modernOrderSource(View list, int mode) {
@@ -476,17 +581,54 @@ public final class BrowsingHistory {
         }
     }
 
-    /** Reapply HOME copies when settings or asynchronously confirmed status change. */
-    static void refreshVisible(Activity activity){
-        synchronized(displays){
-            for(Display display:displays){
-                List<Object> output=display.output.get();if(output==null)continue;
-                List<?> next=transformValues(display.source,display.mode);
-                display.expanded=HomeThreadOrder.expandedForDisplay();
-                if(!output.equals(next)){output.clear();output.addAll(next);}
+    private static boolean submitModernFold(View view, int mode) throws ReflectiveOperationException {
+        if (view == null) return false;
+        for (Class<?> type = view.getClass(); type != null; type = type.getSuperclass()) {
+            if (!type.getName().equals("androidx.recyclerview.widget.RecyclerView")) continue;
+            Object adapter = view.getClass().getMethod("getAdapter").invoke(view);
+            Display current = modernDisplay(adapter, mode);
+            if (current == null) return false;
+            int revision;
+            synchronized (orderRevisions) {
+                revision = orderRevisions.getOrDefault(mode, 0) + 1;
+                orderRevisions.put(mode, revision);
             }
-            displays.removeIf(d->d.output.get()==null);
+            List<?> expanded = current.expanded;
+            List<?> submission;
+            if (expanded == null) {
+                submission = projectModern(current.source, mode);
+            } else {
+                List<?> rows = HomeThreadOrder.refold(expanded, mode);
+                DisplayRows folded = new DisplayRows(rows, current.source, mode, revision);
+                folded.display.expanded = expanded;
+                submission = folded;
+            }
+            // Submit at the same boundary as native HOME so the differ sees the
+            // new revision and does not replace it with an older projection.
+            Object differ = NativeFields.find(adapter.getClass().getSuperclass(), "b").get(adapter);
+            java.lang.reflect.Method submit = differ.getClass().getDeclaredMethod("d", List.class, Runnable.class);
+            submit.setAccessible(true);
+            submit.invoke(differ, submission, null);
+            return true;
         }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++)
+                if (submitModernFold(group.getChildAt(i), mode)) return true;
+        }
+        return false;
+    }
+
+    /** Reapply HOME copies when settings or asynchronously confirmed status change. */
+    static void refreshThreadVisibility() {
+        synchronized (orderRevisions) {
+            for (int mode : new int[]{100, 101, 102, 103, 104, 108, 109})
+                orderRevisions.put(mode, orderRevisions.getOrDefault(mode, 0) + 1);
+        }
+        for (Activity home : GlobalSearchHome.activitiesForLabels()) refreshVisible(home);
+    }
+
+    static void refreshVisible(Activity activity){
         List<Legacy> legacy;synchronized(legacyFragments){legacy=new ArrayList<>(legacyFragments);}
         for(Legacy entry:legacy){
             Object f=entry.fragment.get();if(f==null)continue;
@@ -516,17 +658,8 @@ public final class BrowsingHistory {
                 }
                 folding.set(true);
                 try{((BaseAdapter)adapter).notifyDataSetChanged();}finally{folding.remove();}
-            }else{
-                synchronized(displays){
-                    displays.removeIf(d->d.output.get()==null);
-                    for(Display display:displays)if(display.mode==mode&&display.expanded!=null){
-                        List<Object> output=display.output.get();if(output==null)continue;
-                        List<?> rows=HomeThreadOrder.refold(display.expanded,mode);
-                        output.clear();output.addAll(rows);
-                    }
-                }
-                View root=(View)fragment.getClass().getMethod("getView").invoke(fragment);
-                if(root!=null)notifyLists(root);
+            }else if (!submitModernFold((View)fragment.getClass().getMethod("getView").invoke(fragment), mode)) {
+                refreshVisible(activity);
             }
         }catch(Exception error){Log.w("Haiagaru","HOME heading projection unavailable",error);refreshVisible(activity);}
     }
@@ -539,7 +672,21 @@ public final class BrowsingHistory {
             }
             if(adapter instanceof android.widget.WrapperListAdapter)adapter=((android.widget.WrapperListAdapter)adapter).getWrappedAdapter();
             if(adapter instanceof BaseAdapter)((BaseAdapter)adapter).notifyDataSetChanged();
-            else if(adapter!=null)adapter.getClass().getMethod("notifyDataSetChanged").invoke(adapter);
+            else if(adapter!=null) {
+                Display display = modernDisplay(adapter, null);
+                if (display != null) {
+                    List<?> next = projectModern(display.source, display.mode);
+                    List<?> submitted = display.output.get();
+                    if (submitted == null || !submitted.equals(next)) {
+                        Object differ = NativeFields.find(adapter.getClass().getSuperclass(), "b").get(adapter);
+                        java.lang.reflect.Method submit = differ.getClass().getDeclaredMethod("d", List.class, Runnable.class);
+                        submit.setAccessible(true);
+                        submit.invoke(differ, next, null);
+                    }
+                } else if (!adapter.getClass().getName().equals("o.ModuleInstallStatusCodes")) {
+                    adapter.getClass().getMethod("notifyDataSetChanged").invoke(adapter);
+                }
+            }
         }catch(Exception error){Log.w("Haiagaru","HOME adapter notification unavailable",error);}
         if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)notifyLists(group.getChildAt(i));}
     }

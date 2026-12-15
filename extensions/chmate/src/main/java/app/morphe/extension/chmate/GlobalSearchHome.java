@@ -18,6 +18,7 @@ public final class GlobalSearchHome {
     private static final ExecutorService DISPLAY_IO=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"Haiagaru-search-view");t.setDaemon(true);return t;});
     private static final Map<String,Runnable> REFRESHED=new HashMap<>();
     private static final Map<Activity,String> DISPLAY_QUERY=new WeakHashMap<>();
+    private static final Map<Object,String> LEGACY_GLOBAL_QUERY=new WeakHashMap<>();
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static final ThreadLocal<Boolean> BYPASS=new ThreadLocal<>();
     private static final ThreadLocal<Object> OVERRIDE=new ThreadLocal<>();
@@ -36,10 +37,8 @@ public final class GlobalSearchHome {
         final Field enumField,queryField;
         final Constructor<?> constructor;
         final Map<String,Object> kinds=new HashMap<>();
-        final boolean legacy;
         Type(ClassLoader loader,String version)throws Exception{
             String name=version.contains("191")?"o.onAdDisplayed$setHasDecor":version.contains("226")?"o.Yy2$value":MODERN_SEARCH_ROW;
-            legacy=version.contains("191");
             row=loader.loadClass(name);
             Class<?> kind=row.getConstructors()[0].getParameterTypes()[1];
             constructor=row.getConstructor(String.class,kind,String.class);
@@ -110,7 +109,8 @@ public final class GlobalSearchHome {
         if(input==null||c==null)return input;
         try{
             Type t=type(c);
-            if(t.legacy)input=withoutRegionalBoardDuplicates(c,input);
+            input=withoutDuplicateManagedBoards(c,input);
+            if (hasSearchQuery(input, t)) input = withBoardSearchPaths(c, input);
             if(!enabled(c))return input;
             ArrayList<Object> out=null;
             Map<String,Integer> localRows=new HashMap<>(),globalRows=new HashMap<>();
@@ -162,7 +162,7 @@ public final class GlobalSearchHome {
         }catch(Exception error){android.util.Log.w("HaiagaruSearch","Native HOME search controls unchanged",error);return input;}
     }
 
-    private static List<?> withoutRegionalBoardDuplicates(Context context, List<?> input) {
+    private static List<?> withoutDuplicateManagedBoards(Context context, List<?> input) {
         if (context == null || input == null) return input;
         Set<String> seen = new HashSet<>();
         ArrayList<Object> filtered = null;
@@ -170,26 +170,107 @@ public final class GlobalSearchHome {
         for (int index = 0; index < input.size(); index++) {
             Object row = input.get(index);
             String identity = null;
-            if (row != null && row.getClass().getName().equals("o.onAdDisplayed$IconCompatParcelizer")) {
+            boolean hidden = false;
+            String field = row == null ? "" : boardResultField(row.getClass().getName());
+            if (!field.isEmpty()) {
                 try {
-                    String id = (String) NativeFields.find(row.getClass(), "a").get(row);
-                    String decoded = android.net.Uri.decode(id);
-                    if (decoded.startsWith("127.0.0.1:") && decoded.contains("/hb")) {
+                    Object id = NativeFields.find(row.getClass(), field).get(row);
+                    String decoded = android.net.Uri.decode(String.valueOf(id));
+                    int slash = decoded.indexOf('/');
+                    if (slash > 0 && SiteBoardVisibility.loopbackServer(decoded.substring(0, slash))) {
                         if (gateway == null) gateway = SiteBoardGateway.get(context);
-                        String address = gateway.originalUrl("http://" + decoded + "/");
-                        identity = SiteBoardProtocol.bakusaiBoardIdentity(address);
+                        String server = decoded.substring(0, slash);
+                        String path = decoded.substring(slash + 1);
+                        hidden = !SiteBoardVisibility.visible(gateway, server, path);
+                        String local = "http://" + decoded + (decoded.endsWith("/") ? "" : "/");
+                        String address = gateway.originalUrl(local);
+                        if (!address.equals(local)) {
+                            identity = SiteBoardProtocol.bakusaiBoardIdentity(address);
+                            if (identity == null) identity = address;
+                        }
                     }
                 } catch (Exception ignored) {
                     // Preserve native rows whose board could not be resolved.
                 }
             }
-            if (identity != null && !seen.add(identity)) {
+            if (hidden || identity != null && !seen.add(identity)) {
                 if (filtered == null) filtered = new ArrayList<>(input.subList(0, index));
             } else if (filtered != null) {
                 filtered.add(row);
             }
         }
         return filtered == null ? input : filtered;
+    }
+
+    private static boolean hasSearchQuery(List<?> input, Type type) throws IllegalAccessException {
+        for (Object row : input) {
+            if (!type.row.isInstance(row)) continue;
+            Object query = type.queryField.get(row);
+            Object kind = type.enumField.get(row);
+            if (query instanceof String && !((String)query).trim().isEmpty() && kind instanceof Enum<?>) {
+                String name = ((Enum<?>)kind).name();
+                if ("LOCAL".equals(name) || "FF2CH".equals(name)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<?> withBoardSearchPaths(Context context, List<?> input) {
+        ArrayList<Object> result = null;
+        for (int index = 0; index < input.size(); index++) {
+            Object row = input.get(index);
+            Object replacement = row;
+            String idField = row == null ? "" : boardResultField(row.getClass().getName());
+            if (!idField.isEmpty()) {
+                try {
+                    Class<?> type = row.getClass();
+                    boolean modern = type.getName().equals("o.getAvailabilityStatus$ComponentActivity");
+                    boolean old = type.getName().equals("o.onAdDisplayed$IconCompatParcelizer");
+                    Object id = NativeFields.find(type, idField).get(row);
+                    String original = (String) NativeFields.find(type, modern ? "d" : "e").get(row);
+                    String address = android.net.Uri.decode(String.valueOf(id));
+                    int slash = address.indexOf('/');
+                    if (!address.isEmpty() && original != null && !original.contains("\n")) {
+                        String server = slash > 0 ? address.substring(0, slash) : ExternalBoardGroups.searchServer(id);
+                        String path = address.substring(slash + 1).replaceFirst("/+$", "");
+                        String group = server == null ? "" : BbsMenuHtml.siteKey(server);
+                        String provider;
+                        if (group.matches("(?:.*\\.)?5ch\\.(?:io|net)")) provider = "5ch";
+                        else if (group.matches("(?:.*\\.)?bbspink\\.com")) provider = "BBSPINK";
+                        else provider = server == null ? "" : BbsMenuHtml.siteTitle(server);
+                        String folder = ExternalBoardGroups.searchFolder(id);
+                        if (server != null && SiteBoardVisibility.loopbackServer(server)) {
+                            SiteBoardGateway gateway = SiteBoardGateway.get(context);
+                            SiteBoardProtocol.Board board = gateway.boards.get(path);
+                            if (board != null) {
+                                provider = SiteBoardMenuProtocol.title(board.kind);
+                                if (folder == null) folder = gateway.folders.get(path);
+                            }
+                        }
+                        if (folder == null || folder.equals(provider)) folder = path;
+                        String breadcrumb = provider.isEmpty() ? folder : folder.isEmpty() ? provider : provider + " › " + folder;
+                        String title = original + "\n" + breadcrumb;
+                        boolean flag = NativeFields.find(type, old ? "c" : "b").getBoolean(row);
+                        if (modern) replacement = type.getConstructor(String.class, id.getClass(), int.class, boolean.class)
+                                .newInstance(title, id, NativeFields.find(type, "e").getInt(row), flag);
+                        else replacement = type.getConstructor(String.class, id.getClass(), byte.class, boolean.class)
+                                .newInstance(title, id, NativeFields.find(type, old ? "b" : "c").getByte(row), flag);
+                    }
+                } catch (Exception unavailable) { /* Keep the original display row. */ }
+            }
+            if (replacement != row && result == null) result = new ArrayList<>(input.subList(0, index));
+            if (result != null) result.add(replacement);
+        }
+        return result == null ? input : result;
+    }
+
+    private static String boardResultField(String type) {
+        switch (type) {
+            case "o.onAdDisplayed$IconCompatParcelizer":
+            case "o.getAvailabilityStatus$ComponentActivity": return "a";
+            case "o.Yy2$RemoteActionCompatParcelizer": return "d";
+            default: return "";
+        }
     }
     public static void menu(Object fragment,Menu menu){
         if(menu==null)return;Activity a=Haiagaru.toolbarActivity(fragment);if(a==null)return;
@@ -205,12 +286,17 @@ public final class GlobalSearchHome {
     }
     public static boolean click(Object fragment,Object row){
         if(Boolean.TRUE.equals(BYPASS.get()))return false;
+        if(HiddenDroppedThreads.timeHeading(row)
+                && "jp.syoboi.a2chMate.ui.home.HomeFragment".equals(fragment.getClass().getName())
+                && HomeBoardMultiSelect.selectBoard(fragment,row))return true;
         if(HomeThreadOrder.toggleCategory(fragment,row))return true;
-        Activity a=Haiagaru.toolbarActivity(fragment);if(!enabled(a))return false;
+        Activity a=Haiagaru.toolbarActivity(fragment);if(a==null)return false;
         try{
             Type t=type(a);if(!t.row.isInstance(row))return false;
-            String kind=((Enum<?>)t.enumField.get(row)).name();if(!"FF2CH".equals(kind)){DISPLAYED.remove(a);DISPLAY_QUERY.remove(a);return false;}
+            String kind=((Enum<?>)t.enumField.get(row)).name();if(!"FF2CH".equals(kind)){LEGACY_GLOBAL_QUERY.remove(fragment);DISPLAYED.remove(a);DISPLAY_QUERY.remove(a);return false;}
             String query=(String)t.queryField.get(row);
+            if (searchHome226(fragment)) LEGACY_GLOBAL_QUERY.put(fragment,query);
+            if(!enabled(a))return false;
             Action action=ACTIONS.get(row);
             if(action!=null&&action.id!=null){show(a,fragment,action.id);return true;}
             GlobalTitleSearchService.Job running=GlobalTitleSearchService.running(query);
@@ -220,6 +306,29 @@ public final class GlobalSearchHome {
             else start(a,fragment,query);
             return true;
         }catch(Exception error){android.util.Log.w("HaiagaruSearch","Cannot start background search",error);return false;}
+    }
+
+    private static boolean searchHome226(Object fragment) {
+        return "jp.syoboi.a2chMate.fragment.HomeFragment".equals(fragment.getClass().getName());
+    }
+
+    static boolean refreshVisibleSearch(Object fragment, int action) {
+        if (action != 5 || fragment == null || !searchHome226(fragment)) return false;
+        String query = LEGACY_GLOBAL_QUERY.get(fragment);
+        if (query == null || query.isEmpty()) return false;
+        Activity activity = Haiagaru.toolbarActivity(fragment);
+        if (activity == null) return false;
+        try {
+            if (!query.equals(filterText(homeToolbar(fragment, activity)))) {
+                LEGACY_GLOBAL_QUERY.remove(fragment);
+                return false;
+            }
+            nativeOpen(fragment, query);
+            return true;
+        } catch (Exception error) {
+            android.util.Log.w("HaiagaruSearch", "Cannot refresh current search", error);
+            return false;
+        }
     }
     private static void start(Activity a,Object fragment,String query){
         // Ask once from the user action; denied permission never silently claims completion delivery.
@@ -241,6 +350,7 @@ public final class GlobalSearchHome {
     public static void resumed(Object fragment){
         Activity a=Haiagaru.toolbarActivity(fragment);if(a==null)return;
         HOMES.removeIf(ref->ref.get()==null||ref.get()==fragment);HOMES.add(new WeakReference<>(fragment));
+        BrowsingHistory.legacyHomeResumed(fragment);
         HomeBoardFoldLabels.attach(fragment);
         String id=a.getIntent().getStringExtra(EXTRA);if(id==null)return;
         a.getIntent().removeExtra(EXTRA);show(a,fragment,id);
@@ -302,7 +412,9 @@ public final class GlobalSearchHome {
         Activity a=Haiagaru.toolbarActivity(fragment);Type type=type(a);Object row=type.make("全板から「"+query+"」を検索",query,"FF2CH");
         BYPASS.set(true);OVERRIDE.set(row);
         try{
-            filter(homeToolbar(fragment,a),query);
+            View toolbar = homeToolbar(fragment,a);
+            if (!query.equals(filterText(toolbar))) filter(toolbar,query);
+            if (searchHome226(fragment)) LEGACY_GLOBAL_QUERY.put(fragment,query);
             if(fragment.getClass().getName().equals("jp.syoboi.a2chMate.ui.home.HomeFragment")){
                 Method dispatch=fragment.getClass().getDeclaredMethod("d",type.row.getSuperclass());dispatch.setAccessible(true);dispatch.invoke(fragment,row);
             }else{
@@ -314,6 +426,16 @@ public final class GlobalSearchHome {
             }
         }finally{OVERRIDE.remove();BYPASS.remove();}
     }
+    static List<Object> liveHomes() {
+        List<Object> fragments = new ArrayList<>();
+        for (WeakReference<Object> ref : new ArrayList<>(HOMES)) {
+            Object home = ref.get();
+            Activity activity = home == null ? null : ownActivity(home);
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) fragments.add(home);
+        }
+        return fragments;
+    }
+
     static List<Activity> activitiesForLabels(){
         List<Activity> activities=new ArrayList<>();
         for(WeakReference<Object> ref:new ArrayList<>(HOMES)){

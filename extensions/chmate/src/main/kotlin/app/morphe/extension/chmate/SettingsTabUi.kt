@@ -41,7 +41,10 @@ object SettingsTabUi {
     internal fun composeView(activity: Activity, content: @Composable () -> Unit): View = EmbeddedView(activity, content)
 
     @JvmStatic
-    fun category(activity: Activity, source: String): View = composeView(activity) {
+    fun category(activity: Activity, source: String): View = category(activity, source, null)
+
+    @JvmStatic
+    fun category(activity: Activity, source: String, onChanged: Runnable?): View = composeView(activity) {
                 val model = remember(activity, source) {
                     Haiagaru.settingsCategory(activity, source).also(::prepareSettingsBindings)
                 }
@@ -56,13 +59,19 @@ object SettingsTabUi {
                 }
                 @Suppress("UNUSED_VARIABLE") val invalidation = revision
                 val rows = settingsRows(model)
+                val customized = remember(revision) { SettingsProfiles.customizedKeys(activity) }
                 Surface(Modifier.fillMaxSize()) {
                     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(rows, key = { System.identityHashCode(it.control) }) { option ->
                             HaiagaruUi.Group {
                                 SettingCopyScope(listOf("Haiagaru設定", sectionTitle(source, false))) {
-                                    BoundSettingRow(option) { revision++ }
+                                    CompositionLocalProvider(LocalCustomizedSettings provides customized) {
+                                        BoundSettingRow(option) {
+                                            revision++
+                                            onChanged?.run()
+                                        }
+                                    }
                                 }
                             }
                         }

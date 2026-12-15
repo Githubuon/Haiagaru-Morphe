@@ -1,0 +1,136 @@
+package app.morphe.extension.chmate;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+/** A user-selected thread stays in ChMate's store but is omitted from HOME's Unread projection. */
+final class UnreadThreadVisibility {
+    private static final int UNREAD = 101;
+    private static final String PREFS = "haiagaru.unread-thread-visibility";
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static Runnable screenAction(Activity activity, Object info, String url, String title) {
+        try {
+            String row = RefreshTargets.menuKey(activity, info);
+            if (row == null) return null;
+            String post = postedIdentity(url);
+            String[] keys = {row, "history:" + row, "threads:" + row, "posted:" + post};
+            String[] labels = {"未読", "閲覧履歴", "スレ・スレ板順", "書き込み履歴"};
+            int size = post == null ? 3 : keys.length;
+            return () -> {
+                SharedPreferences prefs = preferences(activity);
+                boolean[] selected = new boolean[size];
+                for (int i = 0; i < size; i++) selected[i] = prefs.contains(keys[i]);
+                new HaiagaruDialog.Builder(activity).setTitle("このスレを非表示にする")
+                        .setMultiChoiceItems(java.util.Arrays.copyOf(labels, size), selected,
+                                (dialog, index, checked) -> selected[index] = checked)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok, (dialog, button) -> {
+                            SharedPreferences.Editor edit = prefs.edit();
+                            for (int i = 0; i < size; i++) {
+                                if (selected[i]) edit.putString(keys[i], labels[i] + " › " + (title == null || title.trim().isEmpty() ? row.replace('\n', ' ') : title));
+                                else edit.remove(keys[i]);
+                            }
+                            edit.apply();
+                            refresh();
+                        }).show();
+            };
+        } catch (Exception unavailable) { return null; }
+    }
+
+    private static String postedIdentity(String url) {
+        ThreadWatchRules.Target target = ThreadWatchRules.target(url);
+        if (target != null && target.shitaraba) return target.url;
+        return HiddenDroppedThreads.threadKey(url);
+    }
+
+    private static String scope(int mode) {
+        if (HiddenDroppedThreads.historyMode(mode)) return "history:";
+        switch (Math.abs(mode)) {
+            case UNREAD: return "";
+            case 102: case 108: case 109: return "threads:";
+            case 104: return "posted:";
+            default: return null;
+        }
+    }
+
+    private static String postedKey(Object row, Context context) {
+        try {
+            Object post = HiddenDroppedThreads.postData(row);
+            String id = postedIdentity(post == null ? DroppedThreadStatus.rowUrl(row, context) : HiddenDroppedThreads.postUrl(post));
+            return id == null ? null : "posted:" + id;
+        } catch (Exception unavailable) { return null; }
+    }
+
+    static boolean active(int mode) {
+        Context context = Haiagaru.applicationContextForExtension();
+        return scope(mode) != null && context != null && !preferences(context).getAll().isEmpty();
+    }
+
+    static List<?> filter(List<?> rows, int mode) {
+        String scope = scope(mode);
+        if (scope == null || rows == null || rows.isEmpty()) return rows;
+        boolean posted = "posted:".equals(scope);
+        Context context = Haiagaru.applicationContextForExtension();
+        if (context == null) return rows;
+        Map<String, ?> hidden = preferences(context).getAll();
+        if (hidden.isEmpty()) return rows;
+        List<Object> visible = null;
+        for (int i = 0; i < rows.size(); i++) {
+            Object row = rows.get(i);
+            String rowKey = isThreadRow(row) ? HomeThreadOrder.key(row) : null;
+            String key = posted ? postedKey(row, context) : rowKey == null ? null : scope + rowKey;
+            if (key != null && hidden.containsKey(key)) {
+                if (visible == null) visible = new ArrayList<>(rows.subList(0, i));
+            } else if (visible != null) visible.add(row);
+        }
+        if (visible != null && posted) HiddenDroppedThreads.removeEmptyPostHeadings(visible);
+        if (visible != null && "history:".equals(scope)) HiddenDroppedThreads.removeEmptyTimeHeadings(visible);
+        return visible == null ? rows : visible;
+    }
+
+    private static boolean isThreadRow(Object row) {
+        if (row == null) return false;
+        String type = row.getClass().getName();
+        return type.equals("o.onAdDisplayed$setIcon") || type.equals("o.Yy2$open") ||
+                type.equals("o.getAvailabilityStatus$r8lambdawJ5MHcSJed_CjC7r4OWD0UxyJsQ");
+    }
+
+    static void manage(Activity activity) {
+        SharedPreferences prefs = preferences(activity);
+        Map<String, ?> hidden = new java.util.HashMap<>(prefs.getAll());
+        if (hidden.isEmpty()) {
+            Toast.makeText(activity, "非表示にしたスレはありません", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<String> keys = new ArrayList<>(hidden.keySet());
+        Collections.sort(keys);
+        String[] titles = new String[keys.size()];
+        for (int i = 0; i < keys.size(); i++) titles[i] = String.valueOf(hidden.get(keys.get(i)));
+        boolean[] restore = new boolean[keys.size()];
+        new HaiagaruDialog.Builder(activity).setTitle("一覧に再表示するスレ")
+                .setMultiChoiceItems(titles, restore, (dialog, index, selected) -> restore[index] = selected)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("再表示", (dialog, button) -> {
+                    SharedPreferences.Editor editor = prefs.edit();
+                    for (int i = 0; i < keys.size(); i++) if (restore[i]) editor.remove(keys.get(i));
+                    editor.apply();
+                    refresh();
+                }).show();
+    }
+
+    private static void refresh() {
+        BrowsingHistory.refreshThreadVisibility();
+    }
+
+    private UnreadThreadVisibility() {}
+}

@@ -1,34 +1,101 @@
 package app.morphe.extension.chmate;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.WeakHashMap;
 
 /** 241/242 adapter: stock scrolling and stock network reload, without tailing mode. */
 public final class LegacyAutoReload {
+    static final String KEY = "legacyAutoReload242";
+    static final String SOUND = "legacyAutoReloadSound242";
+    static final String SOUND_URI = "legacyAutoReloadSoundUri242";
+    static final String NO_FOLLOW = "legacyAutoReloadNoFollow242";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final WeakHashMap<Object, Session> SESSIONS = new WeakHashMap<>();
     private static final WeakHashMap<Object, TitleState> TITLES = new WeakHashMap<>();
     private LegacyAutoReload() {}
 
     public static boolean supported(Context context) {
+        String version = version(context);
+        return "0.8.10.241".equals(version) || "0.8.10.242 dev".equals(version);
+    }
+
+    static boolean supportsToggle(Context context) {
+        return "0.8.10.242 dev".equals(version(context));
+    }
+
+    private static String version(Context context) {
         try {
-            String version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-            return "0.8.10.241".equals(version) || "0.8.10.242 dev".equals(version);
-        } catch (Exception ignored) { return false; }
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        } catch (Exception ignored) { return null; }
+    }
+
+    public static boolean enabled242() {
+        return Haiagaru.legacyAutoReloadEnabled()
+                || Haiagaru.autoReloadOption(SOUND) || Haiagaru.autoReloadOption(NO_FOLLOW);
     }
 
     public static int intervalSeconds() { return Haiagaru.autoReloadIntervalSeconds(); }
+
+    public static String soundLabel(Context context) {
+        String saved = SettingsProfiles.prefs(context).getString(SOUND_URI, "");
+        Uri uri = saved == null || saved.isEmpty()
+                ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) : Uri.parse(saved);
+        try {
+            Ringtone ringtone = RingtoneManager.getRingtone(context, uri);
+            return ringtone == null ? "端末の標準通知音" : ringtone.getTitle(context);
+        } catch (RuntimeException ignored) { return "端末の標準通知音"; }
+    }
+
+    public static void chooseSound(Activity activity) {
+        RingtoneManager manager = new RingtoneManager(activity);
+        manager.setType(RingtoneManager.TYPE_NOTIFICATION);
+        List<Uri> uris = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        uris.add(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+        labels.add("端末の標準通知音");
+        try (Cursor cursor = manager.getCursor()) {
+            for (int index = 0; cursor != null && index < cursor.getCount(); index++) {
+                Uri uri = manager.getRingtoneUri(index);
+                if (uri == null) continue;
+                Ringtone ringtone = RingtoneManager.getRingtone(activity, uri);
+                uris.add(uri);
+                labels.add(ringtone == null ? "通知音 " + (index + 1) : ringtone.getTitle(activity));
+            }
+        } catch (RuntimeException error) {
+            Log.w("HaiagaruAutoReload", "Unable to list notification sounds", error);
+        }
+        String current = SettingsProfiles.prefs(activity).getString(SOUND_URI, "");
+        int selected = 0;
+        for (int index = 1; index < uris.size(); index++)
+            if (uris.get(index).toString().equals(current)) { selected = index; break; }
+        new AlertDialog.Builder(activity).setTitle("自動リロードの通知音")
+                .setSingleChoiceItems(labels.toArray(new String[0]), selected, (dialog, which) -> {
+                    SettingsProfiles.prefs(activity).edit().putString(SOUND_URI,
+                            which == 0 ? "" : uris.get(which).toString()).apply();
+                    dialog.dismiss();
+                }).setNeutralButton("音声ファイルを選ぶ", (dialog, which) ->
+                        SettingsImportActivity.chooseReloadSound(activity))
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
 
     /** Called only on the stock CLIENT_MIN_RELOAD_SEC branch; nonpositive values
      * are rejected by ChMate before this call. Do not weaken the board's limit. */
@@ -53,7 +120,7 @@ public final class LegacyAutoReload {
             Session session = new Session(fragment, activity,
                     LegacyAutoReloadTiming.durationMillis(encodedMinimum));
             SESSIONS.put(fragment, session);
-            session.startScrolling();
+            session.startScrolling(false);
             session.updateTitle();
             MAIN.postDelayed(session, 250);
             Toast.makeText(activity, "自動リロードを開始しました", Toast.LENGTH_SHORT).show();
@@ -68,6 +135,7 @@ public final class LegacyAutoReload {
         Session session = SESSIONS.remove(fragment);
         if (session == null) return;
         MAIN.removeCallbacks(session);
+        session.cancelViewportGuard();
         updateTitleInterval(session.titleBar.get(), 0);
         try {
             session.stopScroll.invoke(fragment);
@@ -121,7 +189,8 @@ public final class LegacyAutoReload {
         View list = session.list.get();
         // A manual interruption above the bottom is not a reason to keep polling.
         if (!scrolling && list != null && list.canScrollVertically(1)
-                && !session.timing.isLoading() && !session.starting) stop(fragment);
+                && !session.timing.isLoading() && !session.starting
+                && !session.awaitingLayout && !session.keepPosition()) stop(fragment);
     }
 
     public static void event(Object fragment, Object event) {
@@ -132,14 +201,23 @@ public final class LegacyAutoReload {
             session.timing.loading();
             session.loadingSince = SystemClock.elapsedRealtime();
         } else if (kind.equals(session.successEvent)) {
-            session.timing.completed(true);
-            session.settleUntil = SystemClock.elapsedRealtime() + 500;
+            if (session.v241) session.completed(true, true);
+            else if (session.timing.isLoading()) {
+                // The response StateFlow and the visible differ can still lag
+                // the result event. Compare after the native load has settled.
+                session.pendingNetworkSuccess = !Boolean.TRUE.equals(readCacheFlag(event));
+                session.completed(false, true);
+            }
         } else if (kind.equals(session.emptyEvent) || kind.equals(session.errorEvent)) {
-            session.timing.completed(false);
-            session.settleUntil = SystemClock.elapsedRealtime() + 500;
+            session.completed(false, false);
         } else if (kind.equals(session.finishedEvent) || kind.equals(session.invalidEvent)) {
             stop(fragment);
         }
+    }
+
+    private static Object readCacheFlag(Object event) {
+        try { return field(event, "b"); }
+        catch (Exception unavailable) { return null; }
     }
 
     private static Method method(Class<?> type, String name, Class<?>... arguments) throws Exception {
@@ -160,21 +238,26 @@ public final class LegacyAutoReload {
     }
 
     private static final class Session implements Runnable {
+        android.view.ViewTreeObserver.OnPreDrawListener viewportGuard;
         final WeakReference<Object> fragment;
         final WeakReference<View> list;
         final WeakReference<Object> titleBar;
         final Method startScroll, stopScroll, reload, resumed, visible, busyValue, adapter, itemCount;
         final Object busyFlow;
+        final Object responseFlow;
+        final Method responseValue;
         final WeakReference<Object> model;
         final LegacyAutoReloadTiming timing;
         final String startEvent, successEvent, emptyEvent, errorEvent, finishedEvent, invalidEvent;
-        boolean scrolling, starting;
+        final boolean v241;
+        boolean scrolling, starting, polling, awaitingLayout, playAfterLayout;
+        boolean pendingNetworkSuccess;
         long settleUntil, loadingSince;
-        int beforeReloadCount;
+        int beforeReloadCount, beforeReloadNumber;
+        int beforeReloadVisibleNumber, beforeReloadVisibleOffset;
 
         Session(Object target, Activity activity, long minimumMillis) throws Exception {
-            boolean v241 = "0.8.10.241".equals(activity.getPackageManager()
-                    .getPackageInfo(activity.getPackageName(), 0).versionName);
+            v241 = "0.8.10.241".equals(version(activity));
             fragment = new WeakReference<>(target);
             View recycler = (View) field(target, v241 ? "m" : "n");
             if (recycler == null) throw new IllegalStateException("Response list is not ready");
@@ -204,6 +287,8 @@ public final class LegacyAutoReload {
             reload = method(nativeModel.getClass(), "b", boolean.class);
             busyFlow = field(nativeModel, v241 ? "al" : "ai");
             busyValue = method(busyFlow.getClass(), v241 ? "b" : "d");
+            responseFlow = v241 ? null : field(nativeModel, "l");
+            responseValue = v241 ? null : method(responseFlow.getClass(), "d");
             adapter = method(recycler.getClass(), "getAdapter");
             Object nativeAdapter = adapter.invoke(recycler);
             if (nativeAdapter == null) throw new IllegalStateException("Response adapter is not ready");
@@ -220,14 +305,14 @@ public final class LegacyAutoReload {
             invalidEvent = root + (v241 ? "RemoteActionCompatParcelizer" : "IconCompatParcelizer");
         }
 
-        void startScrolling() throws Exception {
+        void startScrolling(boolean afterUpdate) throws Exception {
             Object target = fragment.get();
             View view = list.get();
             if (target == null || view == null) return;
             timing.reading();
             starting = true;
             try {
-                if (view.canScrollVertically(1)) {
+                if (afterUpdate || view.canScrollVertically(1)) {
                     startScroll.invoke(target);
                     scrolling = true;
                 }
@@ -240,12 +325,156 @@ public final class LegacyAutoReload {
             updateTitleInterval(titleBar.get(), timing.intervalMillis());
         }
 
+        void completed(boolean hasNew, boolean refreshLayout) {
+            if (!timing.isLoading()) return;
+            timing.completed(hasNew);
+            settleUntil = SystemClock.elapsedRealtime() + 500;
+            awaitingLayout = !v241 && refreshLayout;
+            if (!awaitingLayout) cancelViewportGuard();
+            playAfterLayout = !v241 && polling && hasNew;
+        }
+
+        private List<?> responses() throws Exception {
+            if (responseValue == null) return null;
+            Object state = responseValue.invoke(responseFlow);
+            Object rows = state == null ? null : field(state, "c");
+            return rows instanceof List<?> ? (List<?>) rows : null;
+        }
+
+        private int latestResponseNumber(List<?> rows) throws Exception {
+            if (rows == null || rows.isEmpty()) return 0;
+            Object last = rows.get(rows.size() - 1);
+            return NativeFields.find(last.getClass(), "o").getInt(last);
+        }
+
+        private int displayedCount() throws Exception {
+            View view = list.get();
+            Object currentAdapter = view == null ? null : adapter.invoke(view);
+            return currentAdapter == null ? 0 : ((Number) itemCount.invoke(currentAdapter)).intValue();
+        }
+
+        private void captureBeforeReload() throws Exception {
+            beforeReloadCount = displayedCount();
+            beforeReloadNumber = 0;
+            beforeReloadVisibleNumber = 0;
+            try { beforeReloadNumber = latestResponseNumber(responses()); }
+            catch (Exception unavailable) {
+                Log.w("HaiagaruAutoReload", "Last response number unavailable", unavailable);
+            }
+            if (v241) return;
+            View view = list.get();
+            if (!(view instanceof ViewGroup)) return;
+            try {
+                ViewGroup container = (ViewGroup) view;
+                Object rows = adapter.invoke(view);
+                if (rows == null) return;
+                Method item = FilterPosition.findItem(rows);
+                Method position = method(view.getClass(), "getChildAdapterPosition", View.class);
+                for (int index = 0; index < container.getChildCount(); index++) {
+                    View child = container.getChildAt(index);
+                    if (child.getBottom() <= view.getPaddingTop()) continue;
+                    if (child.getTop() >= view.getHeight() - view.getPaddingBottom()) break;
+                    int row = (Integer) position.invoke(view, child);
+                    if (row < 0 || row >= beforeReloadCount) continue;
+                    int number = ReadingPosition.number(ReadingPosition.response(item.invoke(rows, row)));
+                    if (number <= 0) continue;
+                    beforeReloadVisibleNumber = number;
+                    beforeReloadVisibleOffset = child.getTop() - view.getPaddingTop();
+                    return;
+                }
+            } catch (Exception unavailable) {
+                Log.w("HaiagaruAutoReload", "Previous viewport unavailable", unavailable);
+            }
+        }
+
+        private boolean restoreBeforeReload(View view) {
+            int number = beforeReloadVisibleNumber;
+            beforeReloadVisibleNumber = 0;
+            if (number <= 0) return false;
+            try {
+                return FilterPosition.jumpToResponse(view, number, beforeReloadVisibleOffset);
+            } catch (Exception unavailable) {
+                Log.w("HaiagaruAutoReload", "Could not restore previous viewport", unavailable);
+                return false;
+            }
+        }
+
+        private void guardViewport() {
+            View view = list.get();
+            if (view == null || beforeReloadVisibleNumber <= 0 || viewportGuard != null) return;
+            viewportGuard = () -> {
+                if (!keepPosition() || !view.isAttachedToWindow()) {
+                    cancelViewportGuard();
+                    return true;
+                }
+                try {
+                    if (displayedCount() <= beforeReloadCount) return true;
+                    cancelViewportGuard();
+                    if (restoreBeforeReload(view)) {
+                        awaitingLayout = false;
+                        return false;
+                    }
+                } catch (Exception unavailable) {
+                    cancelViewportGuard();
+                }
+                return true;
+            };
+            view.getViewTreeObserver().addOnPreDrawListener(viewportGuard);
+        }
+
+        void cancelViewportGuard() {
+            View view = list.get();
+            if (viewportGuard != null && view != null && view.getViewTreeObserver().isAlive())
+                view.getViewTreeObserver().removeOnPreDrawListener(viewportGuard);
+            viewportGuard = null;
+        }
+
+        boolean hasNewReplies() {
+            try {
+                int current = latestResponseNumber(responses());
+                return beforeReloadNumber > 0 && current > 0
+                        ? current > beforeReloadNumber : displayedCount() > beforeReloadCount;
+            } catch (Exception unavailable) {
+                Log.w("HaiagaruAutoReload", "New responses unavailable", unavailable);
+                return false;
+            }
+        }
+
+        boolean keepPosition() {
+            return !v241 && polling && Haiagaru.autoReloadOption(NO_FOLLOW);
+        }
+
+        void playNotification(View view) {
+            if (!Haiagaru.autoReloadOption(SOUND)) return;
+            try {
+                Context context = view.getContext();
+                AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+                if (audio == null || audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+                Ringtone ringtone = RingtoneManager.getRingtone(context,
+                        notificationSound(context));
+                if (ringtone != null) ringtone.play();
+            } catch (RuntimeException error) {
+                Log.w("HaiagaruAutoReload", "Notification sound unavailable", error);
+            }
+        }
+
+        private Uri notificationSound(Context context) {
+            String saved = SettingsProfiles.prefs(context).getString(SOUND_URI, "");
+            if (saved != null && !saved.isEmpty()) {
+                try {
+                    Uri uri = Uri.parse(saved);
+                    if ("content".equals(uri.getScheme())) return uri;
+                } catch (RuntimeException ignored) { }
+            }
+            return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        }
+
         @Override public void run() {
             Object target = fragment.get();
             if (target == null || SESSIONS.get(target) != this) return;
             try {
                 View view = list.get();
-                if (view == null || !Boolean.TRUE.equals(resumed.invoke(target))
+                if ((!v241 && !enabled242()) || view == null || !Boolean.TRUE.equals(resumed.invoke(target))
                         || !Boolean.TRUE.equals(visible.invoke(target)) || !view.hasWindowFocus()) {
                     stop(target);
                     return;
@@ -256,16 +485,43 @@ public final class LegacyAutoReload {
                 // Native loading state is the final authority; never get stuck and
                 // never issue a second request while its client is still running.
                 if (timing.isLoading() && !nativeBusy && now - loadingSince >= 1000) {
-                    Object currentAdapter = adapter.invoke(view);
-                    int count = currentAdapter == null ? beforeReloadCount
-                            : ((Number) itemCount.invoke(currentAdapter)).intValue();
-                    timing.completed(count > beforeReloadCount);
-                    settleUntil = now + 500;
+                    boolean hasNew = hasNewReplies();
+                    completed(hasNew, hasNew);
                 }
                 if (!timing.isLoading() && !nativeBusy && now >= settleUntil) {
-                    if (view.canScrollVertically(1)) {
+                    if (pendingNetworkSuccess) {
+                        pendingNetworkSuccess = false;
+                        if (hasNewReplies()) {
+                            timing.completed(true);
+                            awaitingLayout = !v241;
+                            playAfterLayout = polling;
+                        }
+                    }
+                    if (playAfterLayout) {
+                        playAfterLayout = false;
+                        playNotification(view);
+                    }
+                    boolean keepPosition = keepPosition();
+                    if (awaitingLayout) {
+                        cancelViewportGuard();
+                        // Native refresh can put the unread marker at the top.
+                        // Resume from the viewport at the previous end instead.
+                        if (restoreBeforeReload(view)) {
+                            MAIN.postDelayed(this, 250);
+                            return;
+                        }
+                        awaitingLayout = false;
+                        if (!keepPosition) {
+                            // Restart the native scroller after each new layout, even for short lists.
+                            startScrolling(true);
+                            updateTitle();
+                            MAIN.postDelayed(this, 250);
+                            return;
+                        }
+                    }
+                    if (!keepPosition && view.canScrollVertically(1)) {
                         timing.reading();
-                        if (!scrolling) startScrolling();
+                        if (!scrolling) startScrolling(false);
                     } else {
                         if (scrolling) {
                             scrolling = false;
@@ -276,17 +532,19 @@ public final class LegacyAutoReload {
                         if (timing.due(now)) {
                             Object nativeModel = model.get();
                             if (nativeModel == null) { stop(target); return; }
-                            Object currentAdapter = adapter.invoke(view);
-                            beforeReloadCount = currentAdapter == null ? 0
-                                    : ((Number) itemCount.invoke(currentAdapter)).intValue();
+                            captureBeforeReload();
+                            pendingNetworkSuccess = false;
                             loadingSince = now;
                             timing.loading();
+                            polling = true;
+                            // The stock list can consume the new rows before the
+                            // result event. Guard its first new frame as well.
+                            if (keepPosition()) guardViewport();
                             // Match the stock refresh button's force flag. false
                             // may only reuse the cached list after initial loading.
                             boolean accepted = Boolean.TRUE.equals(reload.invoke(nativeModel, true));
                             if (!accepted) {
-                                timing.completed(false);
-                                settleUntil = now + 500;
+                                completed(false, false);
                             }
                         }
                     }

@@ -27,9 +27,23 @@ public final class ThreadTitleActions {
     private static final class MenuThread {
         final Object info;
         final ThreadWatchRules.Target target;
-        final String reporterId;
-        MenuThread(Object info,ThreadWatchRules.Target target,String reporterId){this.info=info;this.target=target;this.reporterId=reporterId;}
+        final String reporterId, reporterBoard, externalBoardTitle;
+        String postingUrl;
+        MenuThread(Object info,ThreadWatchRules.Target target,String reporterId,String reporterBoard,String externalBoardTitle){
+            this.info=info;this.target=target;this.reporterId=reporterId;this.reporterBoard=reporterBoard;
+            this.externalBoardTitle=externalBoardTitle;
+        }
     }
+    private static ManualDroppedThreads.Action manualDrop(Activity activity, MenuThread menu) {
+        if (menu.externalBoardTitle == null) return null;
+        try {
+            String key = RefreshTargets.menuKey(activity, menu.info);
+            return key == null ? null : new ManualDroppedThreads.Action(activity, key);
+        } catch (Exception unavailable) {
+            return null;
+        }
+    }
+
     private static MenuThread thread(Object fragment,Activity a)throws Exception{
         String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
         boolean old=version.contains("191"), middle=version.contains("226");
@@ -44,8 +58,73 @@ public final class ThreadTitleActions {
         String title=args.getString("threadTitle");if(title==null)title=DisplayNames.nativeThreadTitle(fragment);
         ReporterArchiveLookup.request(a,server,board,id,title);
         String reporter=EdgeReporterId.reporterId(EdgeReporterHistory.resolveTitle(info,title));
-        return new MenuThread(info,ThreadWatchRules.fromParts(server,board,id),reporter);
+        String reporterBoard=null;
+        String externalBoardTitle=externalBoardTitle(a,info,server,board,version);
+        if(reporter!=null&&EdgeReporterOptions.menu()&&(old||middle||"0.8.10.242 dev".equals(version))) {
+            Object nativeBoard=RefreshTargets.nativeBoard(info,version);
+            if(EdgeReporterId.isBoard(nativeBoard))reporterBoard=nativeBoard.toString();
+        }
+        MenuThread result = new MenuThread(info,ThreadWatchRules.fromParts(server,board,id),reporter,reporterBoard,externalBoardTitle);
+        if (result.target != null) result.postingUrl = result.target.url;
+        else if (server != null && board != null && id != null)
+            result.postingUrl = "http://" + server + "/test/read.cgi/" + board + "/" + id + "/";
+        return result;
     }
+
+    private static final java.util.LinkedHashMap<String,String> boardTitles=new java.util.LinkedHashMap<>(32,.75f,true);
+    private static final java.util.Map<String,Long> boardTitleTimes=new java.util.HashMap<>();
+    private static String externalBoardTitle(Activity activity,Object info,String server,String board,String version){
+        if(activity==null||server==null||board==null||server.isEmpty()||board.isEmpty())return null;
+        String address=(server.contains("://")?server:"https://"+server)+"/"+board.replaceFirst("^/+","")+
+                (board.endsWith("/")?"":"/");
+        if(!BoardAddress.externalRegistration(0,address))return null;
+        Object nativeBoard=null;
+        try{nativeBoard=RefreshTargets.nativeBoard(info,version);}catch(Exception ignored){}
+        java.util.LinkedHashSet<String> candidates=new java.util.LinkedHashSet<>();
+        if(nativeBoard!=null){candidates.add(nativeBoard.toString());try{candidates.add(java.net.URLDecoder.decode(nativeBoard.toString(),"UTF-8"));}catch(Exception ignored){}}
+        candidates.add(server+"/"+board.replaceFirst("^/+","").replaceFirst("/+$",""));
+        candidates.add(board.replaceFirst("^/+","").replaceFirst("/+$",""));
+        try{candidates.add(java.net.URLDecoder.decode(candidates.iterator().next(),"UTF-8"));}catch(Exception ignored){}
+        String cacheKey=server+"\n"+board;
+        long now=android.os.SystemClock.elapsedRealtime();
+        synchronized(boardTitles){
+            Long timestamp=boardTitleTimes.get(cacheKey);String cached=boardTitles.get(cacheKey);
+            if(timestamp!=null&&now-timestamp<5*60_000L)return cached;
+        }
+        String result=null;
+        try(android.database.sqlite.SQLiteDatabase db=android.database.sqlite.SQLiteDatabase.openDatabase(
+                activity.getDatabasePath("roidon.sqlite").getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY)){
+            for(String candidate:candidates){
+                if(candidate==null||candidate.isEmpty())continue;
+                try(android.database.Cursor row=db.rawQuery("SELECT title FROM boards WHERE name=? LIMIT 1",new String[]{candidate})){
+                    if(row.moveToFirst()){String title=row.getString(0);if(title!=null&&!title.trim().isEmpty()&&!title.startsWith("http")){result=title.trim();break;}}
+                }
+            }
+        }catch(Exception error){android.util.Log.w("Haiagaru","External board title lookup unavailable",error);}
+        if(result==null){
+            String path=board.replaceFirst("^/+","").replaceFirst("/+$","");
+            int slash=path.lastIndexOf('/');result=slash>=0?path.substring(slash+1):path;
+            try{result=java.net.URLDecoder.decode(result,"UTF-8");}catch(Exception ignored){}
+        }
+        synchronized(boardTitles){
+            boardTitles.put(cacheKey,result);boardTitleTimes.put(cacheKey,now);
+            while(boardTitles.size()>128){String oldest=boardTitles.keySet().iterator().next();boardTitles.remove(oldest);boardTitleTimes.remove(oldest);}
+        }
+        return result;
+    }
+    private static void copyExternalBoardTitle(Activity activity,String title){
+        try{
+            android.content.ClipboardManager clipboard=(android.content.ClipboardManager)activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if(clipboard==null)throw new IllegalStateException("Clipboard unavailable");
+            ClipboardHistory.setPrimaryClip(clipboard,android.content.ClipData.newPlainText("外部板名",title));
+            if(android.os.Build.VERSION.SDK_INT<33)android.widget.Toast.makeText(activity,"板名をコピーしました",android.widget.Toast.LENGTH_SHORT).show();
+        }catch(RuntimeException error){android.util.Log.w("Haiagaru","Cannot copy external board title",error);}
+    }
+    private static void reporterNg(Activity activity, MenuThread menu) {
+        if (!EdgeReporterId.isBoard(menu.reporterBoard)) return;
+        EdgeReporterHistory.confirm(activity, "[" + menu.reporterId + "★]", menu.reporterBoard, 0, menu.target, () -> {});
+    }
+
     private static void copyReporterId(Activity activity,String reporter){
         try{
             android.content.ClipboardManager clipboard=(android.content.ClipboardManager)activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
@@ -108,6 +187,7 @@ public final class ThreadTitleActions {
             java.util.ArrayList<String> labels=new java.util.ArrayList<>();
             java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
             boolean middle=fragment.getClass().getName().equals("o.getDislikeManager");
+            if(menu.externalBoardTitle!=null){labels.add("外部板："+menu.externalBoardTitle);actions.add(()->copyExternalBoardTitle(a,menu.externalBoardTitle));}
             if(FeatureSwitches.enabled(SHOW_REFRESH,true)){
                 String label=RefreshTargets.menuLabel(a,menu.info);
                 if(label!=null){
@@ -126,6 +206,14 @@ public final class ThreadTitleActions {
                 labels.add("エッヂの閲覧認証");actions.add(()->ReadingAuth.open(a,target.url));
             }
             if(menu.reporterId!=null&&FeatureSwitches.enabled(SHOW_REPORTER,true)){labels.add("記者IDをコピー");actions.add(()->copyReporterId(a,menu.reporterId));}
+            if(menu.reporterBoard!=null&&menu.target!=null){labels.add("記者IDをNGにする");actions.add(()->reporterNg(a,menu));}
+            ManualDroppedThreads.Action drop = manualDrop(a, menu);
+            if (drop != null) {
+                labels.add(drop.label());
+                actions.add(drop);
+            }
+            Runnable screens = UnreadThreadVisibility.screenAction(a, menu.info, menu.postingUrl, DisplayNames.nativeThreadTitle(fragment));
+            if (screens != null) { labels.add("このスレを非表示にする"); actions.add(screens); }
             if(labels.isEmpty())return middle?twoNativeColumns(original):original;
             ClassLoader loader=fragment.getClass().getClassLoader();
             Class<?> row=loader.loadClass(middle?"o.getTtAdContainer$IconCompatParcelizer":"o.zzbbs$RemoteActionCompatParcelizer");
@@ -233,6 +321,8 @@ public final class ThreadTitleActions {
         if(left==null||right==null)return original;
         Button template=(Button)left.getChildAt(0);
         java.util.ArrayList<Button> entries=new java.util.ArrayList<>();
+        if(menu.externalBoardTitle!=null)
+            entries.add(legacyItem(template,"外部板："+menu.externalBoardTitle,()->copyExternalBoardTitle(a,menu.externalBoardTitle)));
         if(FeatureSwitches.enabled(SHOW_REFRESH,true)){
             String label=RefreshTargets.menuLabel(a,menu.info);
             if(label!=null){
@@ -252,6 +342,12 @@ public final class ThreadTitleActions {
             entries.add(legacyItem(template,"エッヂの閲覧認証",()->ReadingAuth.open(a,t.url)));
         if(menu.reporterId!=null&&FeatureSwitches.enabled(SHOW_REPORTER,true))
             entries.add(legacyItem(template,"記者IDをコピー",()->copyReporterId(a,menu.reporterId)));
+        if(menu.reporterBoard!=null&&menu.target!=null)
+            entries.add(legacyItem(template,"記者IDをNGにする",()->reporterNg(a,menu)));
+        ManualDroppedThreads.Action drop = manualDrop(a, menu);
+        if (drop != null) entries.add(legacyItem(template, drop.label(), drop));
+        Runnable screens = UnreadThreadVisibility.screenAction(a, menu.info, menu.postingUrl, DisplayNames.nativeThreadTitle(fragment));
+        if (screens != null) entries.add(legacyItem(template, "このスレを非表示にする", screens));
         int leftCount=visibleItems(left),rightCount=visibleItems(right);
         for(Button entry:entries){
             LinearLayout column=leftCount<=rightCount?left:right;

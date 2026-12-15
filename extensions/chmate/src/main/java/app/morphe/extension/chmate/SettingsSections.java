@@ -20,7 +20,12 @@ import java.util.Locale;
 final class SettingsSections {
     enum Category {
         GENERAL("言語・基本設定", "Language and basics", "表示する言語や広告を変える", "Change language and ads"),
+        LANGUAGE("言語", "Language", "設定の表示言語", "Settings display language"),
+        TABLET("タブレット", "Tablet", "画面切り替え、タブとグループ化", "Layout switching, tabs and groups"),
+        NOTIFICATIONS("通知", "Notifications", "新着通知、スレの監視、通知音", "New replies, watched threads and sounds"),
+        EXTERNAL("外部板", "External boards", "外部板一覧とサイト別設定", "External board list and site options"),
         DISPLAY("画面・文字の表示", "Display and text", "文字の間隔、ボタン、並び順を変える", "Spacing, toolbar buttons and ordering"),
+        THEME("テーマ", "Themes", "昼・夜のテーマとAMOLEDブラック", "Day, night and AMOLED black themes"),
         POSTING("書き込み", "Writing posts", "入力する文字の大きさや送信時の動作", "Editor text size and posting behavior"),
         MEDIA("画像・動画を見る", "View images and videos", "画像の自動保存、動画の再生、プレビュー", "Automatic downloads, playback and previews"),
         UPLOAD("画像・動画を投稿する", "Upload images and videos", "アップロード先、ログイン、投稿した画像", "Upload service, sign-in and your uploads"),

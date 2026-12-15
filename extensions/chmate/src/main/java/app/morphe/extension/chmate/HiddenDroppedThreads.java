@@ -47,7 +47,7 @@ public final class HiddenDroppedThreads {
         String name=post.getClass().getName();
         return post.getClass().getField(name.equals("o.n7a")?"a":name.equals("o.setBorderWidth")?"g":"j").getLong(post);
     }
-    private static String threadKey(String url){
+    static String threadKey(String url){
         try{java.net.URI u=java.net.URI.create(url);String host=u.getHost(),path=u.getPath();
             if(host==null||path==null||!path.matches("/test/read\\.cgi/[^/]+/[0-9]{9,11}(?:/.*)?"))return null;
             host=host.toLowerCase(Locale.ROOT).replaceFirst("\\.(?:2ch\\.net|5ch\\.net)$",".5ch.io");
@@ -61,7 +61,7 @@ public final class HiddenDroppedThreads {
     }
     private static void rememberDrop(Object row,Context context) {
         try {
-            if(!dropped(row))return;
+            if(!nativeDropped(row))return;
             String key=threadKey(DroppedThreadStatus.rowUrl(row,context));if(key==null)return;
             synchronized(nativeStatus){
                 if(nativeStatus.size()>=4096)nativeStatus.remove(nativeStatus.keySet().iterator().next());
@@ -94,9 +94,37 @@ public final class HiddenDroppedThreads {
                 ||name.equals("o.Yy2$ComponentActivity")||name.equals("o.getAvailabilityStatus$RemoteActionCompatParcelizer");
     }
     static void removeEmptyTimeHeadings(List<?> rows){
-        for(int i=rows.size()-1;i>=0;i--)if(timeHeading(rows.get(i))&&(i+1==rows.size()||timeHeading(rows.get(i+1))))rows.remove(i);
+        if(rows==null||rows.isEmpty())return;
+        // A ChMate history heading and a user-created category can share the same
+        // native row class. Only prune relative-time headings. A section ends at
+        // the next heading of any kind: rows below a custom category must not make
+        // an empty "N分前" section look populated.
+        for(int i=rows.size()-1;i>=0;i--){
+            Object heading=rows.get(i);
+            if(!relativeTimeHeading(heading))continue;
+            boolean hasThread=false;
+            for(int j=i+1;j<rows.size();j++){
+                Object row=rows.get(j);
+                String key=HomeThreadOrder.key(row);
+                if(key==null||key.startsWith("board\n"))break;
+                hasThread=true;
+                break;
+            }
+            if(!hasThread)rows.remove(i);
+        }
+    }
+    private static boolean relativeTimeHeading(Object row){
+        if(!timeHeading(row))return false;
+        String text=HomeThreadOrder.label(row).trim();
+        return text.matches("(?:[0-9０-９]+|[一二三四五六七八九十]+|数)\\s*(?:秒|分|時間|日|週間|か月|ヶ月|年)前");
     }
     static boolean dropped(Object row)throws Exception{
+        if(row==null)return false;
+        if (ManualDroppedThreads.contains(Haiagaru.applicationContextForExtension(), HomeThreadOrder.key(row)))
+            return true;
+        return nativeDropped(row);
+    }
+    private static boolean nativeDropped(Object row)throws Exception{
         if(row==null)return false;
         String name=row.getClass().getName();String field;
         if(name.equals("o.onAdDisplayed$setIcon"))field="o";
@@ -136,7 +164,7 @@ public final class HiddenDroppedThreads {
         }
         catch(Exception error){android.util.Log.w("Haiagaru","DAT-drop display filter left unchanged",error);return source;}
     }
-    private static void removeEmptyPostHeadings(List<?> rows){
+    static void removeEmptyPostHeadings(List<?> rows){
         boolean hasPosts=false;
         for(int i=rows.size()-1;i>=0;i--){
             if(postHeading(rows.get(i))){
@@ -149,19 +177,21 @@ public final class HiddenDroppedThreads {
     // Native legacy list wrappers are recreated during sorting. Remember their source to restore OFF.
     static List<?> source(Object wrapper,List<?> fallback){synchronized(originals){for(Original o:originals)if(o.wrapper.get()==wrapper)return o.source;return fallback;}}
     static void removeRememberedHistoryThread(String board,long threadId){
-        removeRememberedThread(board,threadId,false);
+        removeRememberedThread(board,threadId,false,false);
     }
-    static void removeRememberedThread(String board,long threadId,boolean fullDeletion){
+    static void removeRememberedThread(String board,long threadId,boolean fullDeletion,boolean legacy){
         if(board==null||threadId<=0)return;
         synchronized(originals){
             originals.removeIf(o->o.wrapper.get()==null);
             IdentityHashMap<List<?>,List<?>> changed=new IdentityHashMap<>();
             for(Original original:originals){
                 List<?> source=original.source;
-                if(!(fullDeletion?BrowsingHistory.fullDeleteMode(original.mode):historyMode(original.mode)))continue;List<?> replacement=changed.get(source);
+                if(!(fullDeletion?BrowsingHistory.fullDeleteMode(original.mode,legacy):historyMode(original.mode)))continue;List<?> replacement=changed.get(source);
                 if(replacement==null){
                     ArrayList<Object> kept=new ArrayList<>(source.size());boolean removed=false;
                     for(Object row:source){if(historyThread(row,board,threadId))removed=true;else kept.add(row);}
+                    if(removed&&HomeThreadOrder.logicalMode(original.mode)==104)removeEmptyPostHeadings(kept);
+                    if(removed&&historyMode(original.mode))removeEmptyTimeHeadings(kept);
                     replacement=removed?kept:source;changed.put(source,replacement);
                 }
                 original.source=replacement;
@@ -178,6 +208,7 @@ public final class HiddenDroppedThreads {
         Object value=rowsField.get(adapter);
         if(!(value instanceof List))return;
         removeHistoryRows((List<?>)value,board,threadId);
+        removeEmptyTimeHeadings((List<?>)value);
     }
     public static int removeHistoryRows(List<?> rows,String board,long threadId){
         if(rows==null||threadId<=0)return 0;int removed=0;

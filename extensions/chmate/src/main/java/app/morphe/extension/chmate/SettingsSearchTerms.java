@@ -28,10 +28,18 @@ public final class SettingsSearchTerms {
         {"orgboard", "オルグ板", "オルグ", "けんも板", "kenmo.org", "kenmo", "00c.org"},
         {"menu", "メニュー"}, {"tab", "tabs", "タブ"}, {"scroll", "スクロール"},
         {"account", "アカウント"}, {"id", "アイディー", "アイディ"},
-        {"on", "オン"}, {"off", "オフ"}
+        {"on", "オン"}, {"off", "オフ"},
+        {"スレッド表示", "スレの表示設定", "スレ表示", "スレッドの表示"},
+        {"自動リロード", "自動更新", "オートリロード"},
+        {"巡回", "一括更新", "更新対象"},
+        {"自動お気に入り", "自動でお気に入り"},
+        {"あぼーん", "アボーン"},
+        {"書き込み", "書込", "書きこみ", "書込む"},
+        {"板一覧", "掲示板一覧", "bbsmenu"}
     };
     private static final Map<String,String> ALIASES = new HashMap<>();
     private static final Pattern WORDS;
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern HIT=Pattern.compile(""), MISS=Pattern.compile("(?!)");
     static {
         for (String[] group : GROUPS) for (String alias : group) ALIASES.put(fold(alias), group[0]);
@@ -52,10 +60,14 @@ public final class SettingsSearchTerms {
             char c = text.charAt(i);
             result.append(c >= '\u30a1' && c <= '\u30f6' ? (char)(c - 0x60) : c);
         }
-        return result.toString().trim().replaceAll("\\s+", " ");
+        return WHITESPACE.matcher(result.toString().trim()).replaceAll(" ");
     }
     static String normalize(String value) {
-        Matcher matcher = WORDS.matcher(fold(value));
+        return normalizeFolded(fold(value));
+    }
+
+    private static String normalizeFolded(String folded) {
+        Matcher matcher = WORDS.matcher(folded);
         StringBuffer result = new StringBuffer();
         while (matcher.find()) matcher.appendReplacement(result, Matcher.quoteReplacement(ALIASES.get(matcher.group())));
         matcher.appendTail(result);
@@ -63,21 +75,69 @@ public final class SettingsSearchTerms {
     }
     static boolean matches(String labels, String query) {
         // Preserve partial searches in the original label as well as aliases.
-        String original=fold(labels), literal=fold(query);boolean direct=true;
-        for(String word:literal.split("\\s+"))if(!original.contains(word)){direct=false;break;}
+        String original = fold(labels), literal = fold(query);
+        String[] words = literal.split("[\\s・、]+");
+        if (words.length == 0) return false;
+        boolean direct = true;
+        for (String word : words) {
+            if (!original.contains(word)) { direct = false; break; }
+        }
         if(direct)return true;
         String text = normalize(labels), terms = normalize(query);
         if (terms.isEmpty()) return true;
-        for (String word : terms.split("\\s+")) if (!text.contains(word)) return false;
+        for (String word : terms.split("[\\s・、]+")) if (!text.contains(word)) return false;
         return true;
     }
-    /** Only expand literal native preference queries; multiple words must all be present. */
+    static boolean matchesAny(String labels, String query) {
+        String literal = fold(labels), normalized = normalize(labels);
+        for (String word : normalize(query).split("[\\s・、]+"))
+            if (!word.isEmpty() && normalized.contains(word)) return true;
+        for (String word : fold(query).split("[\\s・、]+"))
+            if (!word.isEmpty() && literal.contains(word)) return true;
+        return false;
+    }
+
+    static final class Query {
+        private static final Pattern SEPARATORS = Pattern.compile("[\\s・、]+");
+        private final String[] literal, aliases;
+
+        Query(String value) {
+            String query = fold(value);
+            literal = SEPARATORS.split(query);
+            aliases = SEPARATORS.split(normalizeFolded(query));
+        }
+
+        int match(String value, Map<String, SearchText> cache) {
+            SearchText text = cache.computeIfAbsent(value, SearchText::new);
+            int originals = hits(text.literal, literal);
+            if (originals == literal.length && originals != 0) return 2;
+            int normalized = hits(text.aliases, aliases);
+            if (normalized == aliases.length && normalized != 0) return 2;
+            return (originals | normalized) != 0 ? 1 : 0;
+        }
+
+        private static int hits(String text, String[] words) {
+            int count = 0;
+            for (String word : words) if (!word.isEmpty() && text.contains(word)) count++;
+            return count;
+        }
+    }
+
+    static final class SearchText {
+        final String literal, aliases;
+        SearchText(String text) {
+            literal = fold(text);
+            aliases = normalizeFolded(literal);
+        }
+    }
+
+    /** Only expand literal native preference queries; each word can match independently. */
     public static Matcher reset(Matcher original, CharSequence text) {
         String source = original.pattern().pattern();
         if (!source.startsWith("\\Q") || !source.endsWith("\\E")) return original.reset(text);
         String query = source.substring(2, source.length() - 2).replace("\\E\\\\E\\Q", "\\E");
         if (!Pattern.quote(query).equals(source)) return original.reset(text);
-        return (matches(text == null ? "" : text.toString(),query)?HIT:MISS).matcher("");
+        return (matchesAny(text == null ? "" : text.toString(), query) ? HIT : MISS).matcher("");
     }
     private SettingsSearchTerms() {}
 }

@@ -1,5 +1,7 @@
 package app.morphe.extension.chmate;
 
+import java.util.List;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
@@ -221,6 +223,26 @@ public final class NativeToolTabs {
         }catch(NoSuchFieldException ignored){}
         throw new NoSuchFieldException(owner.getClass().getName()+"."+name);
     }
+    /** Read the selected page without changing either pane. */
+    static Object selectedPage(Activity activity, boolean home) throws Exception {
+        String version = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        boolean old = version.contains("191"), middle = version.contains("226");
+        List<?> pages;
+        int index;
+        if (old) {
+            Object pane = tabField(activity, home ? "k" : "I");
+            pages = (List<?>) tabField(tabField(pane, "d"), "a");
+            index = (Integer) tabField(tabField(pane, "e"), "a");
+        } else {
+            Object pane = Array.get(tabField(activity, middle ? "r" : "w"), home ? 0 : 1);
+            Object model = tabField(pane, middle ? "a" : "e");
+            Object state = tabCall(tabField(model, middle ? "d" : "e"), middle ? "c" : "d", new Class<?>[0]);
+            pages = (List<?>) tabField(state, middle ? "b" : "a");
+            index = (Integer) tabField(state, middle ? "a" : "b");
+        }
+        return index >= 0 && index < pages.size() ? pages.get(index) : null;
+    }
+
     /** Snapshot both panes without selecting, creating or closing a page. */
     static java.util.List<?> openPages(Activity activity)throws Exception{
         if(!tablet(activity))throw new IllegalArgumentException("タブレット表示で使用してください");
@@ -333,8 +355,9 @@ public final class NativeToolTabs {
         if(offset!=-1&&offset!=1)return false;
         try{
             ThreadSelection selection=paneSelection(activity,fragment,home);
-            if(selection==null||selection.index+offset<0||selection.index+offset>=selection.count)return false;
-            if(!home&&NativeTabGroups.movePastCollapsed(activity,offset))return true;
+            if(selection==null)return false;
+            if(!home&&NativeTabGroups.moveInDisplayOrder(activity,offset))return true;
+            if(selection.index+offset<0||selection.index+offset>=selection.count)return false;
             tabCall(selection.owner,selection.select,new Class<?>[]{int.class},selection.relative?offset:selection.index+offset);
             return true;
         }catch(Exception error){android.util.Log.w("Haiagaru","Could not select adjacent thread tab",error);return false;}
@@ -382,7 +405,7 @@ public final class NativeToolTabs {
     public static Intent settingsIntent(Activity activity){
         Activity host=manualHost(activity);
         if(host!=null)settingsHost=new java.lang.ref.WeakReference<>(host);
-        return new Intent(activity,HaiagaruSettingsActivity.class).putExtra(FROM_TABLET,host!=null);
+        return NativeSettingsPage.indexIntent(activity).putExtra(FROM_TABLET,host!=null);
     }
     public static void showChooser(Activity activity){
         Activity host=manualHost(activity);
@@ -407,7 +430,9 @@ public final class NativeToolTabs {
                     try{
                         // Resume the owning tablet before mutating its Fragment state.
                         activity.startActivity(new Intent(activity,target.getClass()).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-                        if(activity instanceof HaiagaruSettingsActivity)activity.finish();
+                        if(activity instanceof HaiagaruSettingsActivity ||
+                                activity.getIntent().getIntExtra("preferenceXml",0)==NativeSettingsPage.indexResource(activity))
+                            activity.finish();
                     }catch(RuntimeException error){manualTabs.remove(target.getTaskId(),pending);android.util.Log.w("Haiagaru","Manual tab resume failed",error);
                         Toast.makeText(activity,"本体のタブレット画面に戻れませんでした",Toast.LENGTH_LONG).show();}
                 }
@@ -603,9 +628,9 @@ public final class NativeToolTabs {
     private static final class SettingsContent extends Content {
         private static final String SELECTED="haiagaru.native.settings.category";
         final Activity activity;final Bundle args;final LinearLayout root,body;final TextView title;final ScrollView scroll;final FrameLayout categoryHost;final Object fragment;
-        String selected;
-        final String[] ids={"DISPLAY","SOCIAL","CHECKER","ARCHIVE","POSTING","UPLOAD","MEDIA","NG","HISTORY","BACKUP","GENERAL","ADVANCED","EXPERT"};
-        final String[] labels={"画面と操作","リンクカード・X","IDチェッカー","過去ログ・保存レス","書き込む","画像・動画の投稿","画像・動画の表示","NG・ミュート","履歴","バックアップ","基本設定","通信・外部板","エキスパート設定"};
+        String selected;boolean settingsChanged;
+        final String[] ids=SettingsAppearance.categoryIds();
+        final String[] labels=SettingsAppearance.categoryLabels();
         SettingsContent(Activity activity,Bundle args,Bundle restored,Object fragment){
             super(new LinearLayout(activity));this.activity=activity;this.args=args;this.fragment=fragment;root=(LinearLayout)view;root.setOrientation(1);
             int padding=(int)(12*activity.getResources().getDisplayMetrics().density);root.setPadding(padding,padding,padding,padding);
@@ -626,15 +651,22 @@ public final class NativeToolTabs {
             scroll.setVisibility(selected==null?View.VISIBLE:View.GONE);
             categoryHost.setVisibility(selected==null?View.GONE:View.VISIBLE);
             if(selected==null){
+                Button appearance=new Button(activity);appearance.setText("設定画面の表示方式");
+                appearance.setOnClickListener(v->SettingsAppearance.choose(activity,()->{
+                    if(!SettingsAppearance.usesHaiagaru(activity)){
+                        activity.startActivity(settingsIntent(activity));
+                        closeCurrentTab(activity,fragment);
+                    }
+                }));body.addView(appearance);
                 for(int i=0;i<ids.length;i++){final String id=ids[i];Button button=new Button(activity);button.setText(labels[i]);button.setOnClickListener(v->show(id));body.addView(button,new LinearLayout.LayoutParams(-1,-2));}
                 Button updates=new Button(activity);updates.setText("Haiagaru更新履歴");updates.setOnClickListener(v->UpdateHistory.show(activity));body.addView(updates);
                 Button share=new Button(activity);share.setText("設定を共有");share.setOnClickListener(v->SettingsProfiles.shareChoices(activity));body.addView(share);
-                Button load=new Button(activity);load.setText("設定ファイルを読み込む");load.setOnClickListener(v->{try{fragment.getClass().getMethod("openSettingsFile").invoke(fragment);}catch(Exception error){android.util.Log.e("Haiagaru","Settings picker unavailable",error);Toast.makeText(activity,"ファイル選択画面を開けませんでした",Toast.LENGTH_LONG).show();}});body.addView(load);
+                Button load=new Button(activity);load.setText("設定ファイルを読み込む");load.setOnClickListener(v->{settingsChanged=true;try{fragment.getClass().getMethod("openSettingsFile").invoke(fragment);}catch(Exception error){android.util.Log.e("Haiagaru","Settings picker unavailable",error);Toast.makeText(activity,"ファイル選択画面を開けませんでした",Toast.LENGTH_LONG).show();}});body.addView(load);
                 TextView help=new TextView(activity);help.setText("追加先はオンでホーム側、オフでスレ側のタブ列です。開いているタブは自動では移動しません。");body.addView(help);
             }else{
                 for(int i=0;i<ids.length;i++)if(ids[i].equals(selected))title.setText(labels[i]);
                 // Keep Compose's vertical list bounded by the pane, never inside ScrollView.
-                categoryHost.addView(SettingsTabUi.category(activity,selected),new FrameLayout.LayoutParams(-1,-1));
+                categoryHost.addView(SettingsTabUi.category(activity,selected,()->settingsChanged=true),new FrameLayout.LayoutParams(-1,-1));
             }
             if(selected==null)args.remove(Intent.EXTRA_TEXT);else args.putString(Intent.EXTRA_TEXT,selected);
             scroll.post(()->scroll.scrollTo(0,0));
@@ -644,6 +676,6 @@ public final class NativeToolTabs {
             if(!forward&&selected!=null){show(null);return true;}
             return false;
         }
-        @Override void close(){SettingsTabUi.clear(categoryHost);Haiagaru.settingsClosed();}
+        @Override void close(){SettingsTabUi.clear(categoryHost);if(settingsChanged)Haiagaru.settingsClosed();}
     }
 }

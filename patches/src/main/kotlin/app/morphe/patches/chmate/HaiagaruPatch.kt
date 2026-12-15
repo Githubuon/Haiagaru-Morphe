@@ -1775,6 +1775,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchNativeDrawDates(packageMetadata.versionName)
         patchNativeAaClassifier(packageMetadata.versionName)
         patchNativeUiTheme(packageMetadata.versionName)
+        patchDeviceThemeSelection(packageMetadata.versionName)
         patchFavoriteThreads(packageMetadata.versionName)
         patchHomeRefreshKeywords(packageMetadata.versionName)
         patchNativeHomeStartup(packageMetadata.versionName)
@@ -1782,6 +1783,8 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchNgEditGesture(packageMetadata.versionName)
         patchViewingUserAgent(packageMetadata.versionName)
         patchReadingChallenge(packageMetadata.versionName)
+        patchReadingAccessError(packageMetadata.versionName)
+        patchEdgeBoardMenu(packageMetadata.versionName)
         patchToolbarIcons(packageMetadata.versionName)
         patchHiddenNgMenu(packageMetadata.versionName)
         patchNativeUploadHistory(packageMetadata.versionName)
@@ -2559,6 +2562,7 @@ private fun BytecodePatchContext.patchLegacyExternalEmojiPostBody() {
         matches.asReversed().forEach { index ->
             val invocation = instructions[index] as? RegisterRangeInstruction
                 ?: error("191 external post constructor did not use a register range")
+            val subjectRegister = invocation.startRegister + 2
             val bodyRegister = invocation.startRegister + 5
             // The source registers can exceed v15, so pass the existing adjacent
             // constructor arguments with invoke-static/range instead of the
@@ -2566,6 +2570,8 @@ private fun BytecodePatchContext.patchLegacyExternalEmojiPostBody() {
             method.addInstructionsWithLabels(index, """
                 invoke-static/range { v${invocation.startRegister + 1} .. v${invocation.startRegister + 9} }, $EXTENSION->prepareExternalEmojiBodyFromPostFields(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
                 move-result-object v$bodyRegister
+                invoke-static/range { v${invocation.startRegister + 1} .. v$subjectRegister }, $EXTENSION->prepareLegacyKenmoSubject(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+                move-result-object v$subjectRegister
             """.trimIndent())
             patched++
         }
@@ -3983,6 +3989,14 @@ private fun BytecodePatchContext.patchLegacyAutoReload(version: String) {
     check(starts.size == 2 && defaults.size == 2 && boardClamp.size == 1) {
         "$version auto-reload anchors changed: ${starts.size}/${defaults.size}/${boardClamp.size}"
     }
+    // Preserve the native controller and its own timing/validation for the OFF path.
+    val stockLongClick = "haiagaruStockAutoScrollLongClick"
+    if (!v241) {
+        fragment.methods.add(MutableMethod(ImmutableMethod(fragmentType, stockLongClick,
+            longClick.parameters, longClick.returnType,
+            com.android.tools.smali.dexlib2.AccessFlags.PRIVATE.value,
+            emptySet(), emptySet(), longClick.implementation)))
+    }
     // Descending edits preserve all original branch labels and other toolbar actions.
     (starts + defaults + boardClamp).sortedDescending().forEach { index ->
         when (index) {
@@ -4014,6 +4028,18 @@ private fun BytecodePatchContext.patchLegacyAutoReload(version: String) {
         :stock_long_press
         nop
     """.trimIndent())
+    if (!v241) {
+        longClick.addInstructionsWithLabels(0, """
+            invoke-static {}, $extension->enabled242()Z
+            move-result v0
+            if-nez v0, :haiagaru_long_press
+            invoke-direct {p0, p1}, $fragmentType->$stockLongClick(Landroid/view/View;)Z
+            move-result v0
+            return v0
+            :haiagaru_long_press
+            nop
+        """.trimIndent())
+    }
     // Hooks must be at entry: p1 is reused as scratch storage by stock code.
     val active = fragment.methods.single { it.name == (if (v241) "a" else "e")
         && it.returnType == "V" && it.parameterTypes.map(CharSequence::toString) == listOf("Z") }
@@ -5435,8 +5461,11 @@ val haiagaruPatch = resourcePatch(
                 textContent="Haiagaru設定"
             })
         }
+        checkNotNull(EmojiFontResourceMarker::class.java.getResourceAsStream("/chmate/haiagaru_settings_index.xml"))
+            .use { input -> get("res/xml/haiagaru_settings_index.xml").outputStream().use(input::copyTo) }
         PublicXmlManager(get("res/values/public.xml")).use {
             it.createPublicId("string","haiagaru_settings_entry")
+            it.createPublicId("xml", "haiagaru_settings_index")
         }
         val boardXmls = get("res/xml").listFiles().orEmpty().filter {
             it.extension == "xml" && it.readText().contains("updateBbsMenu")
@@ -5960,6 +5989,12 @@ val haiagaruPatch = resourcePatch(
                 "bakusai.com" to "/thr_res/",
                 "bakusai.com" to "/thr_tl/",
                 "bakusai.com" to "/yamibaito/",
+                "b.2ch2.net" to "/test/read.cgi/zatsudan/",
+                "b.2ch2.net" to "/zatsudan/",
+                "v.2ch2.net" to "/test/read.cgi/nohara/",
+                "v.2ch2.net" to "/nohara/",
+                "kenmo.org" to "/test/read.cgi/",
+                "kenmo.org" to "/poverty/",
             )) document.addOpenUrlFilter(openUrlActivity, listOf("http", "https"), host,
                 path = path, pathAttribute = "android:pathPrefix")
             document.addOpenUrlFilter(openUrlActivity, listOf("http", "https"), "*.2chan.net",
@@ -6191,6 +6226,11 @@ val haiagaruPatch = resourcePatch(
                     setAttributeNS(ANDROID_XML_NAMESPACE,"android:name",permission)
                 })
             }
+            application.appendChild(document.createElement("service").apply {
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.SikiSyncJob")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:exported","false")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:permission","android.permission.BIND_JOB_SERVICE")
+            })
             application.appendChild(document.createElement("service").apply {
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.ThreadWatchService")
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:exported","false")

@@ -2,6 +2,8 @@
 
 ## User behavior
 
+- 242 dev の **Haiagaru設定 → スレの操作・更新 → 自動スクロールの長押しを191／226と同じ動作にする** は初期オンです。
+  この設定と通知音、位置を保つ設定をすべてオフにすると、長押しは242標準の動作に戻ります。
 - Long-press the auto-scroll toolbar button to start; long-press again to stop.
 - Start scrolling at the current position, using ChMate's current auto-scroll speed.
 - Preserve response ordering and filters; do not jump to the last response.
@@ -15,8 +17,12 @@
 - Stop on leaving the tab, pausing/destroying its view, or losing foreground focus.
   No background service or separate network client is introduced.
 
-The original 226 ringtone/TTS preferences are not ported in this change.
-191 / 226 behavior and deprecated 243 are not changed.
+242 dev の自動リロードでは、更新前の末尾で見えていたレスと画面上の位置を覚えます。
+更新後はその位置に戻してから、新着が少数で画面内に収まる場合もスクロール処理を再開します。
+スクロールできる範囲はスレ画面のレイアウトに従います。
+
+- **自動リロードで新着があったら通知音を鳴らす**（初期オフ）を有効にすると、端末の通知音を鳴らします。
+- **自動リロードの新着時にスクロールしない**（初期オフ）を有効にすると、新着があっても現在位置を保ち、自動更新を続けます。
 
 ## Implementation
 
@@ -29,6 +35,9 @@ to `LegacyAutoReload`. The tailing state remains idle, so both collectors are
 bypassed without altering normal filtering/sorting code. Default timing literals
 are replaced with the user preference; the explicit board-limit branch uses a
 bounded maximum of the board limit and user preference.
+
+On 242 dev, disabling all three options calls the native long-click handler with
+the native controller and timing. An active Haiagaru session stops at its next check.
 
 The adapter uses verified mappings, resolved once at startup:
 
@@ -71,7 +80,7 @@ assumed an accepted network reload and a delivered completion event.
 The follow-up calls the native client `b(true)` directly, handles its Boolean
 acceptance result, and checks ChMate's own loading StateFlow before every request.
 If completion events are absent, the native idle state releases the wait, with
-adapter count comparison for new responses. It never bypasses an active client
+the latest response number on 242 when available, with the displayed count as a fallback. It never bypasses an active client
 or cancels a request just to meet the configured interval.
 
 The v2 APK was installed over the existing 242 package on Mi Note 10, keeping
