@@ -18,6 +18,8 @@ final class ExpertSettings {
     static final String COOKIE_AUTH_UI = "optimizeCookieAuthUi";
     static final String RUNTIME_VERSION = RuntimeVersion.OPTIMIZE;
     static final String BACKGROUND_POSTING = BackgroundPostingUi.ENABLED;
+    static final String BACKGROUND_POSTING_V2 = BackgroundPostingUi.ENABLED_V2;
+    static final String BACKGROUND_POSTING_V3 = BackgroundPostingUi.ENABLED_V3;
 
     static void enableOptimizations(java.util.Map<String,Object> values) {
         for (String key : new String[]{MIGRATION_ONCE, HISTORY_LIMIT, CHAIN_ANCESTORS, BOARD_DB,
@@ -140,6 +142,52 @@ final class ExpertSettings {
         backgroundPostingHelp.setText("5ch・PINKでは「書き込み中」の表示を隠し、成功後に元のスレへ戻って更新します。送信結果が返るまで投稿画面は開いたままです。ほかの板では、対応する送信処理が始まると投稿画面を背面に残して戻ります。送信エラーやCookie確認が発生した場合は投稿画面で確認できます。対応する送信Taskを確認できない場合は投稿画面を閉じません。変更はすぐ反映されます。");
         options.addView(backgroundPostingHelp);
         new LiveSettings(prefs, () -> {}).toggle(backgroundPosting, BACKGROUND_POSTING);
+        // 投稿後すぐ元の画面に戻る2はHaiagaruOriginのエッヂ, したらばでの動きをフックを追加して修正し５Ch, BBS PINKでも使えるようにした。投稿タスクを背面で処理させてすぐスレを更新し、本文は次回更新時の自分の書き込み判定用に予約する。
+        // 投稿後すぐ元の画面に戻る3はHaiagaruOriginの５Ch, BBS PINKでの動きをエッヂ, したらばでも使用する。追加したフックを使用せず書き込み中ダイアログは表示するが元々のChmateよりは早く戻る
+        // HaiagaruOriginの投稿後すぐ元の画面に戻るが変更修正されるかもしれないので追加する形にした。
+        LiveSettings.Toggle backgroundPostingV2 = new LiveSettings.Toggle(activity);
+        backgroundPostingV2.setText("投稿後すぐ元の画面に戻る2");
+        backgroundPostingV2.setChecked(prefs.getBoolean(BACKGROUND_POSTING_V2, false));
+        options.addView(backgroundPostingV2);
+        android.widget.TextView backgroundPostingHelpV2 = new android.widget.TextView(activity);
+        backgroundPostingHelpV2.setText("1の修正版です。5ch・PINK・したらば・エッヂでは送信タスク開始後に投稿画面を背面にし、入力欄を消して元の画面へ戻ります。Cookie確認や送信エラー時は投稿画面を再表示し、失敗時は送信本文を復元します。投稿成功後は元のスレを更新します。それ以外の掲示板では通常どおり投稿します。投稿直後のリロードでは自分の書き込みマークがすぐには付きませんが、本文を予約し、次のスレ更新で一致するレスにマークします。");
+        options.addView(backgroundPostingHelpV2);
+        new LiveSettings(prefs, () -> {}).toggle(backgroundPostingV2, BACKGROUND_POSTING_V2);
+        android.widget.TextView reloadDelayLabel = new android.widget.TextView(activity);
+        reloadDelayLabel.setText("設定2のリロードまでの秒数（0〜60）");
+        options.addView(reloadDelayLabel);
+        android.widget.EditText reloadDelay = new android.widget.EditText(activity);
+        reloadDelay.setSingleLine(true);
+        reloadDelay.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        reloadDelay.setText(Integer.toString(prefs.getInt(BackgroundPostingUi.V2_RELOAD_DELAY_SECONDS,
+                BackgroundPostingUi.DEFAULT_V2_RELOAD_DELAY_SECONDS)));
+        options.addView(reloadDelay);
+        new LiveSettings(prefs, () -> {}).number(reloadDelay,
+                BackgroundPostingUi.V2_RELOAD_DELAY_SECONDS, 0, 60);
+        LiveSettings.Toggle backgroundPostingV3 = new LiveSettings.Toggle(activity);
+        backgroundPostingV3.setText("投稿後すぐ元の画面に戻る3");
+        backgroundPostingV3.setChecked(prefs.getBoolean(BACKGROUND_POSTING_V3, false));
+        options.addView(backgroundPostingV3);
+        android.widget.TextView backgroundPostingHelpV3 = new android.widget.TextView(activity);
+        backgroundPostingHelpV3.setText("5ch・PINK・したらば・エッヂでは投稿画面を開いたまま成功通知を待ち、成功後に元のスレへ戻って更新します。送信エラーやCookie確認が必要な場合は投稿画面で確認できます。それ以外の掲示板では通常どおり投稿します。3つの設定は同時に1つだけONにできます。変更はすぐ反映されます。");
+        options.addView(backgroundPostingHelpV3);
+        new LiveSettings(prefs, () -> {}).toggle(backgroundPostingV3, BACKGROUND_POSTING_V3);
+        android.widget.CompoundButton.OnCheckedChangeListener exclusivePostingMode = (button, checked) -> {
+            if (!checked) return;
+            if (button != backgroundPosting) backgroundPosting.setChecked(false);
+            if (button != backgroundPostingV2) backgroundPostingV2.setChecked(false);
+            if (button != backgroundPostingV3) backgroundPostingV3.setChecked(false);
+        };
+        backgroundPosting.setOnCheckedChangeListener(exclusivePostingMode);
+        backgroundPostingV2.setOnCheckedChangeListener(exclusivePostingMode);
+        backgroundPostingV3.setOnCheckedChangeListener(exclusivePostingMode);
+        // Repair old preference snapshots that may have more than one mode enabled.
+        if (prefs.getBoolean(BACKGROUND_POSTING_V3, false)) {
+            backgroundPosting.setChecked(false);
+            backgroundPostingV2.setChecked(false);
+        } else if (prefs.getBoolean(BACKGROUND_POSTING_V2, false)) {
+            backgroundPosting.setChecked(false);
+        }
     }
 
     private static boolean responseModelAccessSupported(Activity activity) {

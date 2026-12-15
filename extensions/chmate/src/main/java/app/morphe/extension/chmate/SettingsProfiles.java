@@ -99,6 +99,10 @@ public final class SettingsProfiles {
         booleanKey(HomeThreadOrder.FOLD_ON_TAP);defaultValue(HomeThreadOrder.FOLD_ON_TAP,true);
         booleanKey(HomeBoardFoldLabels.TITLE_CONTROL);defaultValue(HomeBoardFoldLabels.TITLE_CONTROL,true);
         booleanKey(ExpertSettings.BACKGROUND_POSTING);defaultValue(ExpertSettings.BACKGROUND_POSTING,false);
+        booleanKey(ExpertSettings.BACKGROUND_POSTING_V2);defaultValue(ExpertSettings.BACKGROUND_POSTING_V2,false);
+        booleanKey(ExpertSettings.BACKGROUND_POSTING_V3);defaultValue(ExpertSettings.BACKGROUND_POSTING_V3,false);
+        numberKey(BackgroundPostingUi.V2_RELOAD_DELAY_SECONDS,0,60);
+        defaultValue(BackgroundPostingUi.V2_RELOAD_DELAY_SECONDS,BackgroundPostingUi.DEFAULT_V2_RELOAD_DELAY_SECONDS);
         booleanKey(ShortThreadFilter.ENABLED);defaultValue(ShortThreadFilter.ENABLED,false);
         numberKey(ShortThreadFilter.LIMIT,1,ShortThreadFilter.MAX);defaultValue(ShortThreadFilter.LIMIT,1);
         booleanKey(FilterPosition.DELAYED_SNAPSHOT);defaultValue(FilterPosition.DELAYED_SNAPSHOT,true);

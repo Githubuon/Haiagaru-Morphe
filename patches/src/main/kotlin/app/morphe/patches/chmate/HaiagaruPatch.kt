@@ -14,6 +14,7 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.resource.PublicXmlManager
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.patch.filePathOption
 import app.morphe.patcher.util.smali.ExternalLabel
@@ -34,7 +35,6 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
-import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import org.w3c.dom.Element
@@ -3683,11 +3683,18 @@ private fun BytecodePatchContext.patchBackgroundPostingReload(version: String) {
         it.name == (if (old || middle) "e" else "d") &&
             it.parameterTypes == listOf("Ljava/lang/Object;") && it.returnType == "V"
     }
+    val callbackStart = callback.implementation!!.instructions.withIndex().first { (_, instruction) ->
+        val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+        reference != null && reference.name == "getActivity" && reference.parameterTypes.isEmpty()
+    }
+    callback.replaceInstruction(callbackStart.index,
+        "invoke-static {p0, p1}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePostActivity(Ljava/lang/Object;Ljava/lang/Object;)Landroid/app/Activity;")
+    replaceDetachedPostActivityCalls(callback, null)
     callback.addInstructions(0, """
         invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePostCallbackEntered(Ljava/lang/Object;)V
     """.trimIndent())
     val result = callback.implementation!!.instructions.withIndex().single { (_, instruction) ->
-        (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/app/Activity;->setResult(I)V"
+        (instruction as? ReferenceInstruction)?.reference.toString() == "Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativeSetActivityResult(Landroid/app/Activity;I)V"
     }
     callback.addInstructions(result.index + 1, """
         invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePosted(Ljava/lang/Object;)V
@@ -3697,8 +3704,29 @@ private fun BytecodePatchContext.patchBackgroundPostingReload(version: String) {
     if (!old && !middle) {
         val coroutine = mutableClassDefBy("Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment\$write;")
         val complete = coroutine.methods.single { it.name == "invokeSuspend" }
+        val instructions = complete.implementation!!.instructions.toList()
+        val activityGuard = instructions.withIndex().single { (index, instruction) ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.name == "getActivity" && reference.parameterTypes.isEmpty()
+                && instructions.getOrNull(index + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT
+                && instructions.getOrNull(index + 2)?.opcode == Opcode.IF_EQZ
+        }
+        val responseCheck = instructions.withIndex().single { (_, instruction) ->
+            instruction.opcode == Opcode.INSTANCE_OF &&
+                (instruction as? ReferenceInstruction)?.reference.toString() == "Ljava/lang/Exception;"
+        }
+        val responseRegister = (responseCheck.value as TwoRegisterInstruction).registerB
+        // Keep the response available to the lifecycle-independent Activity
+        // resolver so the original success branch can run while its editor is behind.
+        complete.replaceInstruction(activityGuard.index,
+            "invoke-static {p0, v$responseRegister}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePostActivity(Ljava/lang/Object;Ljava/lang/Object;)Landroid/app/Activity;")
+        complete.addInstructions(activityGuard.index, """
+            move-object p1, v$responseRegister
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePostResponse(Ljava/lang/Object;Ljava/lang/Object;)V
+        """.trimIndent())
+        replaceDetachedPostActivityCalls(complete, responseRegister)
         val success = complete.implementation!!.instructions.withIndex().single { (_, instruction) ->
-            (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/app/Activity;->setResult(I)V"
+            (instruction as? ReferenceInstruction)?.reference.toString() == "Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativeSetActivityResult(Landroid/app/Activity;I)V"
         }
         complete.addInstructions(success.index + 1, "invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePosted(Ljava/lang/Object;)V")
     }
@@ -3722,6 +3750,61 @@ private fun BytecodePatchContext.patchBackgroundPostingReload(version: String) {
     resume.addInstructions(0, """
         invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->readerResumed(Ljava/lang/Object;)V
     """.trimIndent())
+}
+
+/** Make the native result path usable when setting 2's editor Fragment is detached. */
+private fun replaceDetachedPostActivityCalls(method: MutableMethod, responseRegister: Int?) {
+    val instructions = method.implementation!!.instructions.toList()
+    val response = responseRegister?.let { "v$it" } ?: "p1"
+    val result = instructions.withIndex().single { (_, instruction) ->
+        (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/app/Activity;->setResult(I)V"
+    }
+    val finish = instructions.withIndex().single { (_, instruction) ->
+        (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/app/Activity;->finish()V"
+    }
+
+    fun registers(instruction: com.android.tools.smali.dexlib2.iface.instruction.Instruction, expected: Int): List<Int> {
+        val values = when (instruction) {
+            is FiveRegisterInstruction -> listOf(instruction.registerC, instruction.registerD, instruction.registerE,
+                instruction.registerF, instruction.registerG).take(instruction.registerCount)
+            is RegisterRangeInstruction -> (instruction.startRegister until instruction.startRegister + instruction.registerCount).toList()
+            else -> error("Unexpected Activity result invocation format: ${instruction.opcode}")
+        }
+        check(values.size == expected) { "Activity result invocation register count changed: ${values.size}" }
+        return values
+    }
+
+    val resultRegisters = registers(result.value, 2)
+    method.replaceInstruction(result.index,
+        "invoke-static {v${resultRegisters[0]}, v${resultRegisters[1]}}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativeSetActivityResult(Landroid/app/Activity;I)V")
+    val finishRegisters = registers(finish.value, 1)
+    method.replaceInstruction(finish.index,
+        "invoke-static {v${finishRegisters[0]}}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativeFinishActivity(Landroid/app/Activity;)V")
+
+    if (responseRegister != null) {
+        // The 242 coroutine uses requireActivity() at the success tail. Replace
+        // those two calls with a nullable lookup; the wrappers above safely skip
+        // setResult/finish only if the retained Activity has already been destroyed.
+        fun replaceRequireActivityBefore(target: Int) {
+            val current = method.implementation!!.instructions.toList()
+            val getter = current.withIndex().last { (index, instruction) ->
+                index < target && (instruction as? ReferenceInstruction)?.let { ref ->
+                    (ref.reference as? MethodReference)?.name == "requireActivity"
+                } == true
+            }
+            method.replaceInstruction(getter.index,
+                "invoke-static {p0, $response}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativePostActivity(Ljava/lang/Object;Ljava/lang/Object;)Landroid/app/Activity;")
+        }
+        val current = method.implementation!!.instructions.toList()
+        val resultNow = current.withIndex().single { (_, instruction) ->
+            (instruction as? ReferenceInstruction)?.reference.toString() == "Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativeSetActivityResult(Landroid/app/Activity;I)V"
+        }
+        replaceRequireActivityBefore(resultNow.index)
+        val finishNow = method.implementation!!.instructions.withIndex().single { (_, instruction) ->
+            (instruction as? ReferenceInstruction)?.reference.toString() == "Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativeFinishActivity(Landroid/app/Activity;)V"
+        }
+        replaceRequireActivityBefore(finishNow.index)
+    }
 }
 
 /** Restore the backgrounded writer only from native error callbacks; success keeps the standard result path. */

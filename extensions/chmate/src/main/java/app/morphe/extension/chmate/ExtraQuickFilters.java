@@ -561,6 +561,9 @@ public final class ExtraQuickFilters {
         if(middle(a))return field(a,"K");
         return call(a,"a",new Class<?>[0]);
     }
+    private static Object ownPostIndex(Object a) throws Exception {
+        return middle(a)?call(field(model(a),"i"),"e",new Class<?>[0]):index(a);
+    }
     private static Map<Integer,Integer> collect(Object a,List<?> source) throws Exception {return collect(a,source,true);}
     private static Map<Integer,Integer> collect(Object a,List<?> source,boolean includeCounts) throws Exception {
         State s=state(a);
@@ -675,6 +678,7 @@ public final class ExtraQuickFilters {
             State s=state(a);
             if(snapshot==s.appliedSnapshot)snapshot=s.rawSnapshot;
             s.rawSnapshot=snapshot;
+            applyPendingOwnPostMarks(a,snapshot);
             scheduleCounts(a);
             if((optimized()||!QuickFilterOptions.counts())&&s.extra==0
                     &&(PopularReplies.enabledFor(context(a))||!PopularReplies.directFor(context(a))||!nativeSelected(a)[0])) {
@@ -756,6 +760,7 @@ public final class ExtraQuickFilters {
     public static void legacyRows(Object a) {
         try {String key=legacy(a)?"z":"g";Field f=a.getClass().getDeclaredField(key);f.setAccessible(true);
             Object rows=f.get(a);if(rows instanceof List) {
+                applyPendingOwnPostMarks(a,field(a,legacy(a)?"K":"J"));
                 // 191/226 can rebuild their visible rows before the earlier native-layout
                 // observer has produced a usable snapshot. Capture the adapter's finished
                 // row layout here as a second opportunity, before Haiagaru counts filters.
@@ -770,6 +775,31 @@ public final class ExtraQuickFilters {
                 f.set(a,filterRows(a,(List<?>)rows));
             }
         }catch(Exception e){Log.e("Haiagaru","Extra legacy filters",e);}
+    }
+
+    static int lastResponseNumber(Object fragment) throws Exception {
+        Object a=adapter(fragment);
+        List<?> rows=PopularReplies.fullList(field(a,legacy(a)?"K":middle(a)?"J":"o"));
+        int last=0;
+        for(Object row:rows)if(response(row))last=Math.max(last,number(row));
+        return last;
+    }
+
+    private static void applyPendingOwnPostMarks(Object a,Object source) throws Exception {
+        Context context=context(a);
+        if(!PendingOwnPostMarks.hasPending(context))return;
+        List<?> rows=source instanceof List?(List<?>)source:
+                PopularReplies.fullList(field(source,"j"));
+        Object fragment=FRAGMENTS.containsKey(a)?FRAGMENTS.get(a).get():null;
+        if(fragment==null){
+            for(WeakReference<Object> reference:new ArrayList<>(OWNERS))try{
+                Object candidate=reference.get();if(candidate!=null&&adapter(candidate)==a){fragment=candidate;break;}
+            }catch(Exception ignored){}
+        }
+        if(fragment==null)return;
+        String version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;
+        String thread=NativeThreadContext.url(NativeThreadContext.board(fragment,version),version,1);
+        PendingOwnPostMarks.apply(context,thread,ownPostIndex(a),rows,version);
     }
     private static void prepareCounts(Object adapter)throws Exception{
         collect(adapter,PopularReplies.fullList(field(adapter,legacy(adapter)?"K":middle(adapter)?"J":"o")),false);
