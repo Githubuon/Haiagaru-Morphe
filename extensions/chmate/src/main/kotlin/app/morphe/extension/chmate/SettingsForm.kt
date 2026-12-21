@@ -59,6 +59,8 @@ internal data class BoundSetting(
     val previewColor: Int? = control.getTag(PosterHighlight.COLOR_PREVIEW_TAG) as? Int,
     val children: List<BoundSetting>? = null,
     val searchTrail: String = "",
+    val currentChoice: String? = (control as? Spinner)?.selectedItem?.toString()
+        ?: ((control.tag as? java.util.function.Supplier<*>)?.get() as? String),
 ) {
     // Native Views are not Compose state. Include their current values in row equality so
     // Compose cannot skip a row whose saved value or dependent enabled state has changed.
@@ -68,7 +70,8 @@ internal data class BoundSetting(
             children = children?.map { it.refreshed() }, searchTrail = searchTrail)
     }
     val searchableLabel: String get() =
-        label + " " + (control.getTag(SettingsSection.KEYWORDS_TAG) as? String).orEmpty()
+        listOf(label, (control.getTag(SettingsSection.KEYWORDS_TAG) as? String).orEmpty())
+            .filter { it.isNotBlank() }.joinToString(" ")
 }
 
 /** Shared option search rules for both settings interfaces. */
@@ -79,8 +82,6 @@ internal fun BoundSetting.searchRank(query: String): Int? {
         SettingsSections.matches(label, query) -> 0
         SettingsSections.matches(searchableLabel, query) -> 1
         description.isNotBlank() && SettingsSections.matches("$label $description", query) -> 2
-        SettingsSearchTerms.matchesAny(searchableLabel, query) -> 3
-        SettingsSearchTerms.matchesAny(description, query) -> 4
         else -> null
     }
 }
@@ -96,8 +97,7 @@ internal fun BoundSetting.searchRank(
     val keywords = query.match(searchableLabel, cache)
     if (keywords == 2) return 1
     if (description.isNotBlank() && query.match("$label $description", cache) == 2) return 2
-    if (keywords == 1) return 3
-    return if (description.isNotBlank() && query.match(description, cache) != 0) 4 else null
+    return null
 }
 
 /** Root actions live outside the category forms but use the same search and click behavior. */
@@ -113,7 +113,17 @@ internal fun settingsHomeSearchActions(
         }
         return BoundSetting(button, button.text.toString(), description = if (english) enHelp else jaHelp)
     }
-    return listOf(
+    val nativeReload = if (LegacyAutoReload.supported(host)) emptyList() else {
+        val path = if (english) "ChMate → Settings → Auto reload" else "ChMate → 設定 → 自動リロード"
+        listOf(action("自動リロード（ChMate本体）", "Auto reload (ChMate)", path, path) {
+            HaiagaruDialog.Builder(host)
+                .setTitle(if (english) "Auto reload" else "自動リロード")
+                .setMessage(if (english) "Return to ChMate settings and select Auto reload." else
+                    "このバージョンではChMate本体で変更できます。Haiagaru設定を閉じて「設定」から「自動リロード」を選んでください。")
+                .setPositiveButton(android.R.string.ok, null).show()
+        })
+    }
+    return nativeReload + listOf(
         action("Haiagaru更新履歴", "Haiagaru update history", "バージョンごとの変更点・追加機能", "Changes by version") {
             UpdateHistory.show(host)
         },
@@ -125,7 +135,7 @@ internal fun settingsHomeSearchActions(
         },
         action("設定を読み込む", "Load settings", "設定リンク・.haiagaruファイルから復元", "Restore from a link or file", loadSettings),
         action("サポート板", "Support board", "Haiagaruのサポートスレッド", "Open the Haiagaru support thread") {
-            host.startActivity(SettingsSupport.intent(host))
+            SettingsSupport.showGuide(host)
         },
         action("よくある質問", "Frequently asked questions", "GitHubのFAQを開く", "Open the FAQ in the app") {
             host.startActivity(SettingsSupport.faqIntent(host))
@@ -153,17 +163,27 @@ internal fun prepareSettingsBindings(root: ViewGroup) {
 
 internal fun settingsRows(root: ViewGroup): List<BoundSetting> = settingsRows(root, false)
 
-internal fun settingsRows(root: ViewGroup, includeHidden: Boolean): List<BoundSetting> {
+internal fun settingsRows(
+    root: ViewGroup,
+    includeHidden: Boolean,
+    includeCatalogOnly: Boolean = false,
+): List<BoundSetting> {
     val result = mutableListOf<BoundSetting>()
     fun collect(parent: ViewGroup, available: () -> Boolean = { true }, trail: String = "") {
         var index = 0
         while (index < parent.childCount) {
             val view = parent.getChildAt(index++)
             (view as? LiveSettings.Toggle)?.syncSavedValue()
+            val settingKey = SettingsProfiles.changedSettingKey(view)
+            if (settingKey != null) when (view) {
+                is CompoundButton -> SettingsProfiles.observeRowValue(settingKey, view.isChecked)
+                is EditText -> SettingsProfiles.observeRowValue(settingKey, view.text?.toString()?.trim())
+                is SeekBar -> SettingsProfiles.observeRowValue(settingKey, view.progress)
+            }
             if (!includeHidden && view.visibility != View.VISIBLE) continue
-            if (!includeHidden && view.getTag(SettingsSection.CATALOG_ONLY_TAG) == true) continue
+            if (!includeCatalogOnly && view.getTag(SettingsSection.CATALOG_ONLY_TAG) == true) continue
             if (view is SettingsSection) {
-                result.add(sectionSetting(view, includeHidden).inheriting(available, trail))
+                result.add(sectionSetting(view, includeHidden, includeCatalogOnly).inheriting(available, trail))
                 continue
             }
             val next = parent.getChildAt(index)
@@ -180,7 +200,7 @@ internal fun settingsRows(root: ViewGroup, includeHidden: Boolean): List<BoundSe
                 }
             } else if (view is ViewGroup && view !is Spinner) collect(view, available, trail)
             else if (view is TextView || view is Spinner || view is ImageView || view is SeekBar) {
-                val label = if (view is EditText) view.hint?.toString().orEmpty()
+                val label = if (view is EditText) view.hint?.toString() ?: view.contentDescription?.toString().orEmpty()
                     else if (view is TextView) view.text.toString() else view.contentDescription?.toString().orEmpty()
                 result.add(BoundSetting(view, label, available = available, searchTrail = trail))
             }
@@ -206,16 +226,63 @@ private fun BoundSetting.inheriting(parent: () -> Boolean, trail: String): Bound
         children = children?.map { it.inheriting(parent, trail) }, searchTrail = listOf(trail, searchTrail).filter { it.isNotBlank() }.joinToString(" > "))
 }
 
-internal fun sectionSetting(section: SettingsSection, includeHidden: Boolean = false): BoundSetting =
+internal fun sectionSetting(
+    section: SettingsSection,
+    includeHidden: Boolean = false,
+    includeCatalogOnly: Boolean = false,
+): BoundSetting =
     BoundSetting(section, section.title, description = section.summary,
-        children = settingsRows(section, includeHidden).map { it.inheriting({ section.available.asBoolean }, section.title) })
+        children = settingsRows(section, includeHidden, includeCatalogOnly)
+            .map { it.inheriting({ section.available.asBoolean }, section.title) })
 
 /** Flatten settings so section children render below their headings and stay searchable. */
-internal fun flattenedSettingsRows(root: ViewGroup, includeHidden: Boolean = false): List<BoundSetting> {
+internal fun flattenedSettingsRows(
+    root: ViewGroup,
+    includeHidden: Boolean = false,
+    includeCatalogOnly: Boolean = false,
+): List<BoundSetting> {
     fun flatten(rows: List<BoundSetting>): List<BoundSetting> = rows.flatMap { row ->
         row.children?.let { flatten(it) } ?: listOf(row)
     }
-    return flatten(settingsRows(root, includeHidden))
+    return flatten(settingsRows(root, includeHidden, includeCatalogOnly))
+}
+
+/** Search nested destination forms without opening dialogs or starting their activities. */
+internal fun searchableSettingsRows(root: ViewGroup): List<BoundSetting> = buildList {
+    fun collect(rows: List<BoundSetting>, parent: SettingsSection.SearchForm?, trail: String) {
+        for (row in rows) {
+            row.children?.let {
+                collect(it, parent, listOf(trail, row.label).filter(String::isNotBlank).joinToString(" > "))
+                continue
+            }
+            if (parent == null) add(row)
+            else if (row.control is Button || row.control is EditText || row.control is Spinner ||
+                row.control is SeekBar || row.control.hasOnClickListeners()) {
+                val open = Runnable {
+                    if (row.control.getTag(SettingsSection.SEARCH_FORM_TAG) != null) row.control.performClick()
+                    else parent.open.accept(row.label)
+                }
+                val proxy = Button(root.context).apply {
+                    text = row.label
+                    setOnClickListener { open.run() }
+                    setTag(SettingsSection.SEARCH_OPEN_TAG, open)
+                    setTag(SettingsSection.KEYWORDS_TAG, row.control.getTag(SettingsSection.KEYWORDS_TAG))
+                }
+                add(BoundSetting(proxy, row.label, description = row.description, searchTrail = trail))
+            }
+            val nested = row.control.getTag(SettingsSection.SEARCH_FORM_TAG) as? SettingsSection.SearchForm ?: continue
+            if (!row.control.isEnabled) continue
+            val nestedTrail = listOf(trail, row.label).filter(String::isNotBlank).joinToString(" > ")
+            val form = try {
+                nested.model()
+            } catch (unavailable: RuntimeException) {
+                android.util.Log.w("Haiagaru", "Could not index nested settings: ${row.label}", unavailable)
+                continue
+            }
+            collect(settingsRows(form, includeHidden = true), nested, nestedTrail)
+        }
+    }
+    collect(settingsRows(root, includeHidden = true), null, "")
 }
 
 @Composable
@@ -262,8 +329,9 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit) = BoundSet
 internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClick: (() -> Unit)?) {
     val highlight = LocalSettingHighlight.current
     val customized = LocalCustomizedSettings.current
-    val settingKey = item.control.getTag(SettingLinkEntry.KEY_TAG) as? String
+    val settingKey = SettingsProfiles.changedSettingKey(item.control)
     val custom = settingKey != null && settingKey in customized
+    val displayLabel = if (custom && item.control !is SettingsSection) "${item.label} *" else item.label
     val bringIntoView = remember { BringIntoViewRequester() }
     var blue by remember(item.control, highlight) { mutableStateOf(false) }
     LaunchedEffect(item.control, highlight) {
@@ -276,24 +344,28 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClic
         }
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)
-        .background(if (blue) Color(0x55448AFF) else if (custom) Color(0x22F59E0B) else Color.Transparent)) {
-        if (custom) Text("🟠 個別設定", Modifier.padding(start = 12.dp, top = 8.dp),
-            style = MaterialTheme.typography.labelSmall)
-        BoundSettingContent(item, changed, onLongClick)
+        .background(if (blue) Color(0x55448AFF) else Color.Transparent)) {
+        BoundSettingContent(item, changed, displayLabel, onLongClick)
     }
 }
 
 internal val LocalSettingHighlight = staticCompositionLocalOf { "" }
 internal val LocalCustomizedSettings = staticCompositionLocalOf<Set<String>> { emptySet() }
-internal const val CUSTOM_MARKER = "🟠 "
+internal fun String.withoutChangedSettingMarker() = removeSuffix(" *")
 
 @Composable
-private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, onLongClick: (() -> Unit)? = null) {
+private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, displayLabel: String, onLongClick: (() -> Unit)? = null) {
     val view = item.control
+    val nativeLongClick = {
+        if (view.isAttachedToWindow && view.parent != null) {
+            view.performLongClick()
+            changed()
+        }
+    }
     when (view) {
         is SettingsSection -> {
             Column(Modifier.fillMaxWidth()) {
-                ListItem(headlineContent = { SelectableSettingLabel { Text(item.label, style = MaterialTheme.typography.titleMedium, fontSize = 17.sp,
+                ListItem(headlineContent = { SelectableSettingLabel { Text(displayLabel, style = MaterialTheme.typography.titleMedium, fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface) } },
                     supportingContent = { if (item.description.isNotBlank()) Text(item.description) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -316,7 +388,7 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, onLongC
                 changed()
             }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = item.checked == true, onClick = null, enabled = item.enabled)
-                SelectableSettingLabel(Modifier.weight(1f).padding(start = 12.dp)) { Text(item.label, style = MaterialTheme.typography.bodyLarge) }
+                SelectableSettingLabel(Modifier.weight(1f).padding(start = 12.dp)) { Text(displayLabel, style = MaterialTheme.typography.bodyLarge) }
             }
         }
         is CompoundButton -> {
@@ -327,30 +399,30 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, onLongC
                 changed()
             }, enabled = item.enabled, onLongClick = onLongClick) {
                 SelectableSettingLabel {
-                    Text(item.label, style = MaterialTheme.typography.bodyLarge,
+                    Text(displayLabel, style = MaterialTheme.typography.bodyLarge,
                         color = if (item.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        is SeekBar -> BoundSeekBar(view, item.label, changed)
-        is EditText -> BoundTextField(view, item.label, enabled = item.enabled, changed = changed,
+        is SeekBar -> BoundSeekBar(view, displayLabel, changed)
+        is EditText -> BoundTextField(view, displayLabel, enabled = item.enabled, changed = changed,
             native = item.text.orEmpty(), error = item.error)
         is ImageView -> view.drawable?.let { drawable ->
             val bitmap = remember(drawable) { drawable.toBitmap(width = 96, height = 96).asImageBitmap() }
             Image(bitmap, view.contentDescription?.toString(), modifier = Modifier.size(56.dp).padding(8.dp)
                 .combinedClickable(enabled = view.isEnabled && (view.hasOnClickListeners() || view.isLongClickable),
-                    onClick = { view.performClick(); changed() }, onLongClick = onLongClick ?: { view.performLongClick(); changed() }),
+                    onClick = { view.performClick(); changed() }, onLongClick = onLongClick ?: nativeLongClick),
                 colorFilter = if (view.tag == false) androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.onSurface) else null)
         }
         is Spinner -> {
             var choosing by remember(view) { mutableStateOf(false) }
-            ListItem(headlineContent = { SelectableSettingLabel { Text(item.label) } },
-                supportingContent = { Text(view.selectedItem?.toString().orEmpty()) },
+            ListItem(headlineContent = { SelectableSettingLabel { Text(displayLabel) } },
+                supportingContent = { Text(item.currentChoice.orEmpty()) },
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable(enabled = item.enabled) { choosing = true })
             if (choosing) AlertDialog(onDismissRequest = { choosing = false },
-                title = { Text(item.label) }, text = {
+                title = { Text(displayLabel) }, text = {
                     androidx.compose.foundation.lazy.LazyColumn {
                         items(view.count) { index ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = view.selectedItemPosition == index, role = Role.RadioButton) {
@@ -366,11 +438,12 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, onLongC
                     }
                 }, confirmButton = { TextButton(onClick = { choosing = false }) { Text("閉じる") } })
         }
-        is Button -> ListItem(headlineContent = { SelectableSettingLabel { Text(item.label) } },
+        is Button -> ListItem(headlineContent = { SelectableSettingLabel { Text(displayLabel) } },
+            supportingContent = item.currentChoice?.let { value -> { Text(value) } },
             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth().combinedClickable(enabled = item.enabled,
-                onClick = { view.performClick(); changed() }, onLongClick = onLongClick ?: if (LocalSettingCopyPath.current.isEmpty()) ({ view.performLongClick(); changed() }) else null))
+                onClick = { view.performClick(); changed() }, onLongClick = onLongClick ?: if (LocalSettingCopyPath.current.isEmpty()) nativeLongClick else null))
         is TextView -> {
             if (item.previewColor != null) Text(view.text.toString(),
                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
@@ -380,7 +453,7 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, onLongC
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .combinedClickable(enabled = view.isEnabled, onClick = { view.performClick(); changed() },
-                        onLongClick = onLongClick ?: if (LocalSettingCopyPath.current.isEmpty()) ({ view.performLongClick(); changed() }) else null).padding(12.dp)) }
+                        onLongClick = onLongClick ?: if (LocalSettingCopyPath.current.isEmpty()) nativeLongClick else null).padding(12.dp)) }
             else if (view.text.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
                 val content = androidx.compose.ui.text.buildAnnotatedString {
                     append(view.text.toString())

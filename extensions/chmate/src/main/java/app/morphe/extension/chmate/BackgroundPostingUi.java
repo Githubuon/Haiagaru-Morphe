@@ -27,6 +27,8 @@ public final class BackgroundPostingUi {
     private static final Map<Activity, WeakReference<Object>> READERS = new WeakHashMap<>();
     private static final Map<Object, Binding> POST_REFRESH = new WeakHashMap<>();
     private static final Map<Object, Boolean> POST_TASKS_WATCHED = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Long> POST_CANCEL_NOTICE = new WeakHashMap<>();
+    private static final Map<Object, Binding> POST_RELOAD = new WeakHashMap<>();
     private static volatile WeakReference<Activity> lastPaused = new WeakReference<>(null);
     private static WeakReference<Activity> statusToastOwner = new WeakReference<>(null);
     private static android.widget.Toast statusToast;
@@ -108,6 +110,12 @@ public final class BackgroundPostingUi {
 
     /** The reader's original post-result path is already issuing its update. */
     public static void nativeReload(Object reader) {
+        Binding successful = POST_RELOAD.remove(reader);
+        if (successful != null && successful.succeeded) try {
+            String opened = NativeThreadContext.url(NativeThreadContext.board(reader, successful.version), successful.version, 1);
+            if (sameThread(successful.thread, opened) && readerDownloading(reader, successful.version))
+                POST_CANCEL_NOTICE.put(reader, android.os.SystemClock.uptimeMillis() + 5000);
+        } catch (Exception ignored) { }
         Binding pending = POST_REFRESH.get(reader);
         if (pending == null) return;
         // Mode 2 schedules its own post-submit refresh; an ordinary Activity
@@ -168,6 +176,18 @@ public final class BackgroundPostingUi {
 
     public static void nativeFinishActivity(Activity activity) {
         if (activity != null && !activity.isDestroyed() && !activity.isFinishing()) activity.finish();
+    public static boolean consumePostReloadCancellation(Object reader) {
+        Long deadline = POST_CANCEL_NOTICE.remove(reader);
+        return deadline != null && android.os.SystemClock.uptimeMillis() <= deadline;
+    }
+
+    private static void rememberPostReload(Binding binding) {
+        if (!"0.8.10.242 dev".equals(binding.version) || binding.thread == null) return;
+        WeakReference<Object> current = READERS.get(binding.parent.get());
+        Object reader = current == null ? binding.reader.get() : current.get();
+        if (reader == null) return;
+        POST_RELOAD.put(reader, binding);
+        MAIN.postDelayed(() -> { if (POST_RELOAD.get(reader) == binding) POST_RELOAD.remove(reader); }, 10000);
     }
 
     static boolean keepEditorUntilSuccess(String url) {
@@ -216,6 +236,8 @@ public final class BackgroundPostingUi {
             binding.failed = false;
         }
         android.util.Log.i(TAG, "Native post success callback received; background return=" + wasHidden);
+        if (Looper.myLooper() == Looper.getMainLooper()) rememberPostReload(binding);
+        else MAIN.post(() -> rememberPostReload(binding));
         clearStatusToast(binding.parent.get());
         long finalRefreshDelayMs = 0;
         if (binding.mode == 2 && binding.thread != null) {
@@ -614,6 +636,30 @@ public final class BackgroundPostingUi {
         }, 50);
     }
 
+    private static final java.util.Map<Object, Integer> CALLBACK_ATTEMPTS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    public static void registerResultCallback(Object callback) {
+        Binding binding = BINDINGS.get(findFragment(callback, 0));
+        if (binding != null) synchronized (binding) {
+            CALLBACK_ATTEMPTS.put(callback, binding.attempt);
+        }
+    }
+
+    /** Keep the finished task's cleanup, suppress only cancellation of that completed post. */
+    public static Object visibleNativeResult(Object callback, Object result) {
+        if (!(result instanceof Exception)) return result;
+        String message = failureMessage(result);
+        if (!isCancellation(result) && !"キャンセルされました".equals(message)) return result;
+        Binding binding = BINDINGS.get(findFragment(callback, 0));
+        Integer attempt = CALLBACK_ATTEMPTS.get(callback);
+        if (binding != null && attempt != null) synchronized (binding) {
+            if (attempt > 0 && attempt == binding.attempt && binding.succeeded) return null;
+        }
+        return result;
+    }
+
+    /** Called by narrowly hooked native failure callbacks, before their error state is displayed. */
     /** Called before native task-result callbacks inspect the result or current Activity state. */
     public static void nativeResult(Object callback, Object result) {
         try {

@@ -191,7 +191,7 @@ object NativeSettingsPage {
             }
             action("support", if (en) "Support board" else "サポート板",
                 if (en) "Open the Haiagaru support thread" else "Haiagaruのサポートスレッドを開きます") {
-                host.startActivity(SettingsSupport.intent(host))
+                SettingsSupport.showGuide(host)
             }
             action("faq", if (en) "Frequently asked questions" else "よくある質問",
                 if (en) "Open the FAQ in the app" else "GitHubのFAQをアプリ内で開きます") {
@@ -214,6 +214,7 @@ object NativeSettingsPage {
     private fun showHaiagaruFromIndex(host: Activity) {
         // On 191, leaving the native page can finish its host. Launch the
         // replacement first so the host can safely remove the old index.
+        val selected = selected(host)?.source
         SettingsAppearance.openHaiagaru(host, replacingNativeIndex = true)
         if (host.intent.getIntExtra("preferenceXml", 0) == indexResource(host)) host.finish()
         else host.onBackPressed()
@@ -278,7 +279,12 @@ object NativeSettingsPage {
     @JvmStatic
     fun attach(fragment: Any, view: View) {
         val host = activity(view.context) ?: return
-        if (!ownsPage(fragment, host) || view !is ViewGroup) return
+        if (!ownsPage(fragment, host)) {
+            // ChMate can replace the preference fragment inside the same window.
+            NativeSettingsSearchBar.remove(host)
+            return
+        }
+        if (view !is ViewGroup) return
         val root = selected(host) == null && !host.intent.getBooleanExtra(CONTENT, false)
         // A restored native route can reach this hook without a header click.
         // Hide that page until the separate settings screen takes over.
@@ -296,7 +302,7 @@ object NativeSettingsPage {
                 detail.attach(view)
                 bindNavigation(host, view, { if (root) host.onBackPressed() else host.finish() },
                     { detail.scrollEdge(view, false) }, { detail.scrollEdge(view, true) },
-                    detail::touch) { detail.detach(view) }
+                    detail::touch, handleDetailBack = !root && detail.usesLegacyBackKey()) { detail.detach(view) }
                 if (root) {
                     if (!SettingsAppearance.chosen(host)) {
                         SettingsAppearance.choose(host) {
@@ -329,10 +335,11 @@ object NativeSettingsPage {
     private fun bindNavigation(host: Activity, view: View, back: () -> Unit,
         top: () -> Unit = { NativeSettingsNavigation.edge(view, false) },
         bottom: () -> Unit = { NativeSettingsNavigation.edge(view, true) },
-        longPress: ((android.view.MotionEvent) -> Boolean)? = null, closed: () -> Unit = {}) {
+        longPress: ((android.view.MotionEvent) -> Boolean)? = null,
+        handleDetailBack: Boolean = false, closed: () -> Unit = {}) {
         val detach = NativeSettingsNavigation.gestures(host, view, {
             view.post { if (view.isAttachedToWindow && !host.isFinishing) back() }
-        }, top, bottom, longPress)
+        }, top, bottom, longPress, handleDetailBack)
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) = Unit
             override fun onViewDetachedFromWindow(view: View) {

@@ -25,16 +25,7 @@ public final class VideoViewerSettings {
     }
     static boolean inlineNetworkAllowed(Context context){
         if(!prefs(context).getBoolean(INLINE_WIFI,false))return true;
-        try{
-            android.net.ConnectivityManager manager=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if(manager==null)return false;
-            if(android.os.Build.VERSION.SDK_INT>=23){
-                android.net.NetworkCapabilities caps=manager.getNetworkCapabilities(manager.getActiveNetwork());
-                return caps!=null&&caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
-            }
-            android.net.NetworkInfo info=manager.getActiveNetworkInfo();
-            return info!=null&&info.isConnected()&&info.getType()==android.net.ConnectivityManager.TYPE_WIFI;
-        }catch(RuntimeException unavailable){return false;}
+        return MobileMediaPolicy.wifiTransportAvailable();
     }
     static int inlineLimit(Context context){return Math.max(1,Math.min(8,prefs(context).getInt(INLINE_LIMIT,2)));}
     static int inlineMaxMb(Context context){return Math.max(1,Math.min(64,prefs(context).getInt(INLINE_MB,8)));}
@@ -61,9 +52,10 @@ public final class VideoViewerSettings {
         button.setText("画像・GIF・動画ビューアの操作設定");
         button.setEnabled(VideoViewerActivity.installed(activity));
         button.setOnClickListener(v -> show(activity));
+        SettingsSection.searchForm(button, () -> form(activity), label -> show(activity,label));
         layout.addView(button);
     }
-    static void show(Activity activity) {
+    private static LinearLayout form(Activity activity) {
         SharedPreferences prefs = prefs(activity);
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * activity.getResources().getDisplayMetrics().density);
@@ -105,7 +97,6 @@ public final class VideoViewerSettings {
                 + "明るさはこの画面内だけ、音量は端末のメディア音量を変更します。"
                 + "YouTubeは公式Webプレーヤーの操作を使います。広告・地域制限・埋め込み制限などは回避しません。");
         body.addView(note);
-        ScrollView scroll = new ScrollView(activity); scroll.addView(body);
         LiveSettings live=new LiveSettings(prefs,()->body.invalidate());
         live.toggle(brightness,"videoSwipeBrightness");live.toggle(volume,"videoSwipeVolume");
         live.toggle(autoplay,"videoAutoplay");
@@ -128,7 +119,12 @@ public final class VideoViewerSettings {
             }
             public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
-        new HaiagaruDialog.Builder(activity).setTitle("ビューアの操作設定").setView(scroll)
+        return body;
+    }
+    static void show(Activity activity){show(activity,"");}
+    private static void show(Activity activity,String highlight) {
+        ScrollView scroll=new ScrollView(activity);scroll.addView(form(activity));
+        new HaiagaruDialog.Builder(activity).setTitle("ビューアの操作設定").setView(scroll).setSettingHighlight(highlight)
                 .setNegativeButton("戻る",null).show();
     }
     private static void numberSetting(LinearLayout body, Activity activity,String label,String key,int initial,int min,int max){

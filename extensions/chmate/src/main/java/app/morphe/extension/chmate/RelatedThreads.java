@@ -148,8 +148,13 @@ public final class RelatedThreads {
 
         android.widget.Switch related=new android.widget.Switch(a);related.setText("エッヂの次スレ検索に関連スレ候補も表示");
         related.setTag(SettingLinkEntry.KEY_TAG,KEY);
-        related.setChecked(preferences.getBoolean(KEY,false));root.addView(related);
-        related.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean(KEY,on).apply());
+        related.setChecked(preferences.getBoolean(KEY,false));
+        SettingsProfiles.markExternalSetting(related,"row.relatedThreads.enabled",related.isChecked(),false,false,false);
+        root.addView(related);
+        related.setOnCheckedChangeListener((v,on)->{
+            preferences.edit().putBoolean(KEY,on).apply();
+            SettingsProfiles.observeRowValue("row.relatedThreads.enabled",on);
+        });
         TextView note=new TextView(a);note.setText("次スレ検索を開くと、同じ板・7日以内に作成された新しいスレから、共通語を含む候補も探します。板一覧から元スレが消えている場合は「関連・次スレ候補」と表示します。候補は推測で、自動移動しません。");note.setTextSize(13);root.addView(note);
     }
     private static int urlThreshold(SharedPreferences preferences){

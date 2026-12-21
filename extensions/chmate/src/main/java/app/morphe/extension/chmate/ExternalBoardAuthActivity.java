@@ -98,7 +98,9 @@ public final class ExternalBoardAuthActivity extends HaiagaruComposeActivity {
         settings.setSavePassword(false);settings.setSaveFormData(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web,captchaDialog);
+        // Reading challenges can use a Cloudflare iframe, while posting
+        // challenge pages retain the existing explicit consent behavior.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,reading||captchaDialog);
         if(!captchaDialog){
             android.widget.CheckBox captchaCookies=new android.widget.CheckBox(this);
             captchaCookies.setText("CAPTCHA用のサードパーティCookieを許可");
@@ -189,7 +191,7 @@ public final class ExternalBoardAuthActivity extends HaiagaruComposeActivity {
                     android.webkit.WebResourceResponse response) {
                 if (reading && request.isForMainFrame()) {
                     readingPageFailed = true;
-                    setStatus("エッヂが HTTP " + response.getStatusCode() + " を返しました。サイトの確認を完了してください。");
+                    setStatus("サイトが HTTP " + response.getStatusCode() + " を返しました。サイトの確認を完了してください。");
                 }
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,android.webkit.WebResourceError error){
@@ -256,7 +258,7 @@ public final class ExternalBoardAuthActivity extends HaiagaruComposeActivity {
         WebView view = web;
         String url = view == null ? null : view.getUrl();
         if (readingPageFailed || !readingPageReady || !ReadingAuthRules.isPage(url)) {
-            setStatus("エッヂの板一覧が表示されるまで、サイトの確認を続けてください。");
+            setStatus("板一覧が表示されるまで、サイトの確認を続けてください。");
             return;
         }
         long generation = navigation;
@@ -264,7 +266,7 @@ public final class ExternalBoardAuthActivity extends HaiagaruComposeActivity {
             if (isFinishing() || isDestroyed() || web != view || navigation != generation
                     || readingPageFailed || !url.equals(view.getUrl())) return;
             if (!ReadingChallengeClient.verified(value)) {
-                setStatus("エッヂの確認画面が残っています。サイト上で確認を完了してください。");
+                setStatus("サイトの確認画面が残っています。サイト上で確認を完了してください。");
                 return;
             }
             if (!ReadingAuth.hasClearance(board)) {
@@ -272,7 +274,7 @@ public final class ExternalBoardAuthActivity extends HaiagaruComposeActivity {
                 return;
             }
             CookieManager.getInstance().flush();
-            ReadingAuth.complete(this, view.getSettings().getUserAgentString());
+            ReadingAuth.complete(this, url, view.getSettings().getUserAgentString());
             android.widget.Toast.makeText(this, "閲覧認証を反映しました。板やスレを再読み込みしてください。",
                     android.widget.Toast.LENGTH_LONG).show();
             finish();

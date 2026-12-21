@@ -53,8 +53,11 @@ final class SettingsSections {
     }
     private static final class Option {
         final String name;
+        final String keywords;
         final View target;
-        Option(String name,View target){this.name=name;this.target=target;}
+        final Runnable destination;
+        Option(String name,String keywords,View target){this(name,keywords,target,null);}
+        Option(String name,String keywords,View target,Runnable destination){this.name=name;this.keywords=keywords;this.target=target;this.destination=destination;}
     }
     private final LinearLayout layout;
     private final boolean english;
@@ -225,9 +228,9 @@ final class SettingsSections {
         if(s!=null){
             ensureBody(c,s);
             for(Option option:s.options){
-                if(!matches(option.name,query))continue;
+                if(!matches(option.name+" "+option.keywords,query))continue;
                 Button result=button(option.name+"\n"+text(c.ja,c.en)+"  ›");
-                result.setOnClickListener(v->{open(c);reveal(option.target);});
+                result.setOnClickListener(v->{if(option.destination!=null)option.destination.run();else {open(c);reveal(option.target);}});
                 results.addView(result);found++;
             }
         }
@@ -236,20 +239,47 @@ final class SettingsSections {
     }
     // Index labels, never typed values, login details or selected spinner values.
     private static void collectOptions(ViewGroup parent,List<Option> options){
+        collectOptions(parent,options,null);
+    }
+    private static void collectOptions(ViewGroup parent,List<Option> options,SettingsSection.SearchForm destination){
         for(int i=0;i<parent.getChildCount();i++){
             View view=parent.getChildAt(i);
-            if(view.getVisibility()!=View.VISIBLE)continue;
+            // Search the complete settings tree, including children hidden until
+            // a subsection is expanded or a related option is enabled. The row
+            // itself remains hidden in the settings UI until its normal condition
+            // is met. Catalog-only actions are never user-facing settings.
+            if(Boolean.TRUE.equals(view.getTag(SettingsSection.CATALOG_ONLY_TAG)))continue;
             if(view instanceof EditText||view instanceof android.widget.Spinner)continue;
             if(view instanceof TextView){
                 String name=((TextView)view).getText().toString().trim();
                 if(name.isEmpty())continue;
                 View next=i+1<parent.getChildCount()?parent.getChildAt(i+1):null;
-                if(view instanceof Button||view instanceof android.widget.CompoundButton)
-                    options.add(new Option(name,view));
-                else if(next instanceof EditText||next instanceof android.widget.Spinner)
-                    options.add(new Option(name,next));
-            }else if(view instanceof ViewGroup)collectOptions((ViewGroup)view,options);
+                if(view instanceof Button||view instanceof android.widget.CompoundButton){
+                    Object nested=view.getTag(SettingsSection.SEARCH_FORM_TAG);
+                    Runnable open=destination==null?null:nested instanceof SettingsSection.SearchForm
+                            ?view::performClick:()->destination.open.accept(name);
+                    options.add(new Option(name,searchHints(view),view,open));
+                    if(nested instanceof SettingsSection.SearchForm && view.isEnabled()){
+                        SettingsSection.SearchForm form=(SettingsSection.SearchForm)nested;
+                        collectOptions(form.model(),options,form);
+                    }
+                }
+                else if(next instanceof EditText||next instanceof android.widget.Spinner||next instanceof android.widget.SeekBar)
+                    options.add(new Option(name,searchHints(view)+" "+searchHints(next),next,
+                            destination==null?null:()->destination.open.accept(name)));
+            }else if(view instanceof ViewGroup)collectOptions((ViewGroup)view,options,destination);
         }
+    }
+    private static String searchHints(View view) {
+        if(view==null)return "";
+        StringBuilder hints=new StringBuilder();
+        CharSequence description=view.getContentDescription();
+        if(description!=null)hints.append(description).append(' ');
+        Object tagged=view.getTag(SettingsSection.KEYWORDS_TAG);
+        if(tagged instanceof CharSequence)hints.append(tagged).append(' ');
+        if(view instanceof ViewGroup)for(int i=0;i<((ViewGroup)view).getChildCount();i++)
+            hints.append(searchHints(((ViewGroup)view).getChildAt(i))).append(' ');
+        return hints.toString();
     }
     // Never index editable values, credentials or spinner selections.
     private static String labels(View view) {

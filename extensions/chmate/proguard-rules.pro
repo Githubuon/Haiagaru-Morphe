@@ -11,9 +11,12 @@
 -keep class app.morphe.extension.chmate.NativeToolFragment { *; }
 -keep class app.morphe.extension.chmate.NativeToolTabs { *; }
 -keep class app.morphe.extension.chmate.NativeThemeColors { *; }
+-keep class app.morphe.extension.chmate.NativeSettingsStars { *; }
 -keep class app.morphe.extension.chmate.ThreadScopedNg { *; }
 -keep class app.morphe.extension.chmate.EdgeArchiveLocalSearch { *; }
 -keep class app.morphe.extension.chmate.BackgroundPostingUi { *; }
+-keep class app.morphe.extension.chmate.GestureGuide { *; }
+-keep class app.morphe.extension.chmate.RepeatPostNotice { public static boolean hide(); }
 
 # Coroutines' Android fast loader instantiates this factory by class-name string.
 # Preserve its constructor while keeping the library isolated from ChMate's copy.
@@ -24,3 +27,8 @@
 -keep class go.** { *; }
 -keep class app.morphe.extension.chmate.vpn.nativecore.** { *; }
 -keep class ai.onnxruntime.** { *; }
+-keep class app.morphe.extension.chmate.DonguriLifecycleRefresh { public static boolean defer(java.lang.Object); }
+
+-keep class app.morphe.extension.chmate.Sync2chHistory { public static void write(java.io.Writer); public static void receive(java.io.File); }
+-keep class app.morphe.extension.chmate.Sync2chBoards { public static boolean allowsIncoming(java.lang.String); public static void filterFavorites(java.util.ArrayList); }
+-keep class app.morphe.extension.chmate.LegacyPostHistoryRetention { public static void trimSent(java.util.ArrayList, int); }

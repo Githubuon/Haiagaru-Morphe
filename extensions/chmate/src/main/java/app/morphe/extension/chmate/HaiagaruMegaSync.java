@@ -27,7 +27,9 @@ import org.json.JSONObject;
 import org.json.JSONArray;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** MEGA backup controls. Login passwords are not persisted by this component. */
@@ -35,6 +37,7 @@ final class HaiagaruMegaSync {
     private static final String PREFS = "haiagaru.mega-sync.options";
     private static final String CATEGORIES = "categories";
     private static final String AUTO = "automatic";
+    private static final String WIFI_ONLY = "wifiOnly";
     private static final String LAST = "lastBackup";
     private static final String LAST_REMOTE = "lastRemoteCreatedAt";
     private static final String SHOW_DIFF = "showDiff";
@@ -68,6 +71,7 @@ final class HaiagaruMegaSync {
     };
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
     private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);
+    private static final AtomicBoolean WIFI_BACKUP_WAIT = new AtomicBoolean(false);
     private static volatile Activity foreground;
 
     private HaiagaruMegaSync() {}
@@ -89,19 +93,24 @@ final class HaiagaruMegaSync {
         Button local = new Button(activity);
         local.setText("ローカルバックアップ");
         local.setOnClickListener(view -> BackupSettingsActivity.open(activity, false));
+        SettingsSection.searchForm(local, () -> settingsForm(activity, false),
+                label -> BackupSettingsActivity.open(activity, false, label));
         parent.addView(local);
         Button siki = new Button(activity);
-        siki.setText("Siki PC版の閲覧履歴を開く（試験中）");
+        siki.setText("Siki PC版の閲覧履歴をChMate標準履歴に追加");
         siki.setOnClickListener(view -> activity.startActivity(new Intent(activity, HaiagaruLocalBackupActivity.class)
                 .putExtra(HaiagaruLocalBackupActivity.EXTRA_MODE, HaiagaruLocalBackupActivity.MODE_SIKI)));
         parent.addView(siki);
         Button export = new Button(activity);
-        export.setText("Siki PC版へ閲覧履歴を書き出す（試験中）");
+        export.setText("ChMate閲覧履歴をSiki PC標準履歴用に書き出す");
         export.setOnClickListener(view -> activity.startActivity(new Intent(activity, HaiagaruLocalBackupActivity.class)
                 .putExtra(HaiagaruLocalBackupActivity.EXTRA_MODE, HaiagaruLocalBackupActivity.MODE_SIKI_EXPORT)));
         parent.addView(export);
         Button schedule = new Button(activity);
-        schedule.setText("Siki PC版とのMEGA同期（試験中）");
+        schedule.setText("Siki PC版とのMEGA同期");
+        SettingsSection.searchForm(schedule,()->SettingsSection.searchLabels(activity,
+                "定期同期する","同期間隔（分、15〜1440）","既存のMEGA設定・ログインを開く","同期したスレ／板（全体）","送信したスレ／板","PC側から受信したスレ／板","従来の統合ファイルを削除"),
+                label->SikiSyncJob.settings(activity));
         schedule.setOnClickListener(view -> SikiSyncJob.settings(activity));
         parent.addView(schedule);
         Button mega = new Button(activity);
@@ -110,35 +119,93 @@ final class HaiagaruMegaSync {
             if (enabled(activity)) BackupSettingsActivity.open(activity, true);
             else message(activity, "MEGA同期は追加パッチの導入とAndroid 7.0以降が必要です");
         });
+        if (enabled(activity)) SettingsSection.searchForm(mega, () -> settingsForm(activity, true),
+                label -> BackupSettingsActivity.open(activity, true, label));
         parent.addView(mega);
     }
 
-    static void maybeBackupOnStartup(Context context) {
-        // A retained session or automatic-sync preference must not bypass patch selection.
-        if (!enabled(context)) return;
-        // A process can also be started by a service. Register here, but never
-        // transfer or restore until a real Activity is resumed.
-        if (!(context instanceof Application) || !REGISTERED.compareAndSet(false, true)) return;
-        ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+    static void maybeBackupOnStartup(Application application) {
+        if (android.os.Build.VERSION.SDK_INT < 24 || !REGISTERED.compareAndSet(false, true)) return;
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             private boolean checked;
+            private Runnable startup;
+
             @Override public void onActivityResumed(Activity activity) {
                 foreground = activity;
                 if (checked) return;
-                checked = true;
-                SharedPreferences prefs = options(activity);
-                if (!prefs.getBoolean(AUTO, false) || !HaiagaruMegaSession.hasSession(activity)) return;
-                long elapsed = System.currentTimeMillis() - prefs.getLong(LAST, 0);
-                if (elapsed >= 0 && elapsed < intervalMillis(prefs)) return;
-                int categories = prefs.getInt(CATEGORIES, HaiagaruSyncSnapshot.DEFAULT);
-                if (categories != 0) startSync(activity, categories, false);
+                Haiagaru.afterNextDraw(activity, () -> {
+                    if (checked || foreground != activity || activity.isFinishing() || activity.isDestroyed()) return;
+                    if (startup != null) main.removeCallbacks(startup);
+                    startup = () -> {
+                        startup = null;
+                        if (foreground != activity || activity.isFinishing() || activity.isDestroyed()) return;
+                        checked = true;
+                        SikiSyncJob.startOnForeground(application, () -> maybeRunAutomaticBackup(application));
+                    };
+                    main.postDelayed(startup, 1500);
+                });
             }
-            @Override public void onActivityPaused(Activity activity) { if (foreground == activity) foreground = null; }
+            @Override public void onActivityPaused(Activity activity) {
+                if (foreground != activity) return;
+                foreground = null;
+                if (startup != null) main.removeCallbacks(startup);
+                startup = null;
+            }
             @Override public void onActivityCreated(Activity a, Bundle b) {}
             @Override public void onActivityStarted(Activity a) {}
             @Override public void onActivityStopped(Activity a) {}
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
             @Override public void onActivityDestroyed(Activity a) { if (foreground == a) foreground = null; }
         });
+    }
+
+    /** Invoked on the sync worker after the startup history sync has finished. */
+    private static void maybeRunAutomaticBackup(Application application) {
+        SharedPreferences prefs = options(application);
+        if (!prefs.getBoolean(AUTO, false) || !HaiagaruMegaSession.hasSession(application)) return;
+        long elapsed = System.currentTimeMillis() - prefs.getLong(LAST, 0);
+        if (elapsed >= 0 && elapsed < intervalMillis(prefs)) return;
+        int categories = prefs.getInt(CATEGORIES, HaiagaruSyncSnapshot.DEFAULT);
+        if (categories != 0 && !SyncNetworkPolicy.allowed(application, prefs.getBoolean(WIFI_ONLY, false))) {
+            waitForWifiAutomaticBackup(application);
+            return;
+        }
+        if (categories != 0) startSync(application, null, categories, false);
+    }
+
+    private static void waitForWifiAutomaticBackup(Application application) {
+        if (android.os.Build.VERSION.SDK_INT < 21 || !WIFI_BACKUP_WAIT.compareAndSet(false, true)) return;
+        android.net.ConnectivityManager manager = (android.net.ConnectivityManager)
+                application.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (manager == null) {
+            WIFI_BACKUP_WAIT.set(false);
+            return;
+        }
+        android.net.NetworkRequest request = new android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build();
+        android.net.ConnectivityManager.NetworkCallback callback = new android.net.ConnectivityManager.NetworkCallback() {
+            private final AtomicBoolean fired = new AtomicBoolean(false);
+
+            private void runIfWifiIsDefault() {
+                if (!SyncNetworkPolicy.wifiConnected(application) || !fired.compareAndSet(false, true)) return;
+                try { manager.unregisterNetworkCallback(this); } catch (RuntimeException ignored) { }
+                WIFI_BACKUP_WAIT.set(false);
+                Thread worker = new Thread(() -> {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    maybeRunAutomaticBackup(application);
+                }, "Haiagaru-MEGA-Wi-Fi");
+                worker.setDaemon(true);
+                worker.start();
+            }
+
+            @Override public void onAvailable(android.net.Network network) { runIfWifiIsDefault(); }
+            @Override public void onCapabilitiesChanged(android.net.Network network,
+                    android.net.NetworkCapabilities capabilities) { runIfWifiIsDefault(); }
+        };
+        try { manager.registerNetworkCallback(request, callback); }
+        catch (RuntimeException unavailable) { WIFI_BACKUP_WAIT.set(false); }
     }
 
     static LinearLayout settingsForm(Activity activity, boolean mega) {
@@ -225,6 +292,16 @@ final class HaiagaruMegaSync {
             automatic.setOnCheckedChangeListener((button, checked) ->
                     options.edit().putBoolean(AUTO, checked).apply());
             content.addView(automatic);
+
+            CheckBox wifiOnly = new CheckBox(activity);
+            wifiOnly.setText("自動MEGA同期・バックアップはWi-Fi接続時のみ");
+            wifiOnly.setChecked(options.getBoolean(WIFI_ONLY, false));
+            wifiOnly.setOnCheckedChangeListener((button, checked) ->
+                    options.edit().putBoolean(WIFI_ONLY, checked).apply());
+            content.addView(wifiOnly);
+            TextView wifiHelp = new TextView(activity);
+            wifiHelp.setText("ONにすると、自動同期・自動バックアップはWi-Fi接続まで待ちます。「今すぐ同期」や手動バックアップ・復元はモバイル回線でも実行できます。");
+            content.addView(wifiHelp);
 
             CheckBox showDiff = new CheckBox(activity);
             showDiff.setText("復元前に変更内容を確認する");
@@ -431,14 +508,14 @@ final class HaiagaruMegaSync {
             }
             if (!approveChanges(context, snapshot, categories, false)) return "復元を保留しました";
             requireForeground();
-            HaiagaruBackupArchive.restore(context, backup, categories, false);
+            restoreMega(context, backup, categories, false);
             options.edit().putLong(LAST_REMOTE, createdAt).apply();
             return "MEGAの最新バックアップを復元しました。ChMateを再起動してください";
         }
 
         if (!approveChanges(context, snapshot, categories, true)) return "同期を保留しました";
         requireForeground();
-        HaiagaruBackupArchive.restore(context, backup, categories, true);
+        restoreMega(context, backup, categories, true);
         String name = uploadSnapshot(context, categories);
         options.edit().putLong(LAST_REMOTE, createdAt).apply();
         return "双方向同期が完了しました。不足分を統合してMEGAへ保存しました: " + name;
@@ -506,19 +583,28 @@ final class HaiagaruMegaSync {
     }
 
     private static void startSync(Activity activity, int categories, boolean preview) {
-        if (!enabled(activity)) return;
+        startSync(activity.getApplicationContext(), activity, categories, preview);
+    }
+
+    private static void startSync(Context context, Activity activity, int categories, boolean preview) {
+        boolean automatic = activity == null;
+        if (!enabled(context)) return;
+        if (automatic && !wifiAllowed(context)) {
+            android.util.Log.i("HaiagaruMEGA", "Automatic sync deferred until Wi-Fi is connected");
+            return;
+        }
         if (categories == 0) {
-            message(activity, "同期する項目を選択してください");
+            if (!automatic) message(activity, "同期する項目を選択してください");
             return;
         }
         if (!RUNNING.compareAndSet(false, true)) {
-            message(activity, "ほかの同期処理が進行中です");
+            if (!automatic) message(activity, "ほかの同期処理が進行中です");
             return;
         }
-        SharedPreferences prefs = options(activity);
-        message(activity, preview ? "MEGAのバックアップを確認中" : "同期中");
-        BackupProgress notification = new BackupProgress(activity, "MEGAバックアップ・同期");
-        new Thread(() -> {
+        SharedPreferences prefs = options(context);
+        if (!automatic) message(activity, preview ? "MEGAのバックアップを確認中" : "同期中");
+        Runnable operation = () -> {
+            BackupProgress notification = new BackupProgress(context, "MEGAバックアップ・同期");
             try {
                 if (preview) {
                     HaiagaruMegaClient.MegaFile file = HaiagaruMegaClient.latest(activity);
@@ -530,27 +616,30 @@ final class HaiagaruMegaSync {
                     int mode = prefs.getInt(MODE, MODE_BIDIRECTIONAL);
                     String result;
                     try {
-                        result = runConfiguredSync(activity.getApplicationContext(), categories, mode);
+                        result = runConfiguredSync(context, categories, mode);
                     } catch (IOException missingRemote) {
                         if (mode != MODE_BIDIRECTIONAL
                                 || !String.valueOf(missingRemote.getMessage()).contains("バックアップがありません")) {
                             throw missingRemote;
                         }
-                        String name = uploadSnapshot(activity, categories);
+                        String name = uploadSnapshot(context, categories);
                         result = "MEGAに初回バックアップを保存しました: " + name;
                     }
                     prefs.edit().putLong(LAST, System.currentTimeMillis()).apply();
                     final String completed = result;
                     notification.update("MEGAの処理が完了しました", true);
-                    activity.runOnUiThread(() -> message(activity, completed));
+                    if (!automatic) activity.runOnUiThread(() -> message(activity, completed));
                 }
             } catch (Exception error) {
                 notification.update("MEGAの処理に失敗しました。アプリで詳細を確認してください", true);
-                activity.runOnUiThread(() -> showError(activity, error));
+                if (!automatic) activity.runOnUiThread(() -> showError(activity, error));
+                else android.util.Log.w("HaiagaruMEGA", "Automatic backup failed", error);
             } finally {
                 RUNNING.set(false);
             }
-        }, preview ? "Haiagaru-MEGA-preview" : "Haiagaru-MEGA-operation").start();
+        };
+        if (automatic) operation.run();
+        else new Thread(operation, preview ? "Haiagaru-MEGA-preview" : "Haiagaru-MEGA-operation").start();
     }
 
     private static void showLoginDialog(Activity activity, Runnable onSessionChanged) {
@@ -718,12 +807,48 @@ final class HaiagaruMegaSync {
                         try (HaiagaruBackupArchive.Backup owned = backup) {
                         if (!approveChanges(activity, snapshot, restoreFlags, false)) return "復元を保留しました";
                         requireForeground();
-                        HaiagaruBackupArchive.restore(activity.getApplicationContext(),
+                        restoreMega(activity.getApplicationContext(),
                                 backup, restoreFlags, false);
                         return "復元しました。ChMateを再起動してください";
                         }
                     }), backup::close);
                 }).show();
+    }
+
+    private static void restoreMega(Context context, HaiagaruBackupArchive.Backup backup,
+                                    int categories, boolean merge) throws Exception {
+        JSONObject metadata = backup.snapshot;
+        if ((categories & HaiagaruSyncSnapshot.BOOKMARKS) != 0) {
+            metadata = metadataForMegaRestore(metadata);
+        }
+        HaiagaruBackupArchive.restore(context, backup, categories, merge, metadata);
+    }
+
+    static JSONObject metadataForMegaRestore(JSONObject source) throws org.json.JSONException {
+        JSONArray boards = source.optJSONArray("boards");
+        if (boards == null) return source;
+        Set<String> referencedBoards = new HashSet<>();
+        JSONArray threads = source.optJSONArray("bookmarks");
+        if (threads != null) {
+            for (int i = 0; i < threads.length(); i++) {
+                referencedBoards.add(threads.getJSONObject(i).optString("name"));
+            }
+        }
+        JSONArray relevant = new JSONArray();
+        for (int i = 0; i < boards.length(); i++) {
+            JSONObject board = boards.getJSONObject(i);
+            String name = board.optString("name");
+            if (!name.isEmpty() && (referencedBoards.contains(name)
+                    || board.optInt("flag") != 0 || board.optInt("is_external") != 0)) {
+                relevant.put(board);
+            }
+        }
+        JSONObject filtered = new JSONObject();
+        for (Iterator<String> keys = source.keys(); keys.hasNext();) {
+            String key = keys.next();
+            filtered.put(key, "boards".equals(key) ? relevant : source.get(key));
+        }
+        return filtered;
     }
 
     static String buildChangeSummary(Context context, JSONObject snapshot, int available) {
@@ -822,6 +947,10 @@ final class HaiagaruMegaSync {
             }
         }
         return prefs;
+    }
+
+    static boolean wifiAllowed(Context context) {
+        return SyncNetworkPolicy.allowed(context, options(context).getBoolean(WIFI_ONLY, false));
     }
 
     private static synchronized SharedPreferences localOptions(Context context) {
