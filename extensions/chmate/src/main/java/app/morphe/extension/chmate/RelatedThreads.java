@@ -201,6 +201,7 @@ public final class RelatedThreads {
     /** Register the 226 response pane and watch its native end marker. */
     public static void trackResponseFragment(Object fragment){
         if(fragment==null)return;
+        android.util.Log.i("Haiagaru","Next-thread response hook: "+fragment.getClass().getName());
         try{
             View root=(View)fragment.getClass().getMethod("getView").invoke(fragment);
             if(root==null)return;
@@ -221,8 +222,15 @@ public final class RelatedThreads {
                     &&(prefs.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)||prefs.getBoolean(AUTO_URL_KEY,false));
             if(watchLimit&&source!=null&&source.shitaraba)ensureShitarabaLimit(source,fragment);
             View list=FilterPosition.findListForBinding(root);
-            if(list==null){removeBottomMonitor(fragment);return;}
-            if(!watchLimit){removeBottomMonitor(fragment);return;}
+            if(list==null){
+                android.util.Log.w("Haiagaru","Next-thread response hook found no ListView/RecyclerView");
+                removeBottomMonitor(fragment);return;
+            }
+            if(!watchLimit){
+                android.util.Log.i("Haiagaru","Next-thread response monitor disabled by settings");
+                removeBottomMonitor(fragment);return;
+            }
+            android.util.Log.i("Haiagaru","Next-thread response monitor attached: "+list.getClass().getName());
             synchronized(BOTTOM_MONITORS){
                 BottomMonitor old=BOTTOM_MONITORS.get(fragment);
                 if(old!=null&&old.list==list&&!old.closed)old.schedule();
@@ -266,6 +274,7 @@ public final class RelatedThreads {
         final View list;
         boolean closed;
         boolean endDetected;
+        boolean diagnosticScanLogged;
         final Runnable check=this::checkAtBottom;
         BottomMonitor(Object fragment,View list){this.fragment=new WeakReference<>(fragment);this.list=list;}
         void install(){
@@ -273,19 +282,25 @@ public final class RelatedThreads {
             if(observer.isAlive())observer.addOnGlobalLayoutListener(this);
             list.addOnAttachStateChangeListener(this);schedule();
         }
-        void schedule(){if(closed)return;MAIN.removeCallbacks(check);MAIN.postDelayed(check,250);}
+        void schedule(){schedule(250);}
+        void schedule(long delayMs){if(closed)return;MAIN.removeCallbacks(check);MAIN.postDelayed(check,delayMs);}
         @Override public void onGlobalLayout(){schedule();}
         void checkAtBottom(){
-            if(closed||!list.isShown())return;
+            if(closed)return;
             Object owner=fragment.get();if(owner==null)return;
+            if(!list.isShown()){schedule(1000);return;}
             try{
                 Activity activity=Haiagaru.toolbarActivity(owner);
                 if(activity==null||activity.isFinishing()||activity.isDestroyed()
                         ||!(Boolean)owner.getClass().getMethod("isResumed").invoke(owner)
-                        ||!(Boolean)owner.getClass().getMethod("isVisible").invoke(owner))return;
-                Object adapter=call(list,"getAdapter",new Class<?>[0]);if(adapter==null)return;
+                        ||!(Boolean)owner.getClass().getMethod("isVisible").invoke(owner)){
+                    schedule(1000);return;
+                }
+                Object adapter=call(list,"getAdapter",new Class<?>[0]);
+                if(adapter==null){schedule(1000);return;}
                 boolean legacy=list instanceof android.widget.ListView;
                 int count=((Number)call(adapter,legacy?"getCount":"getItemCount",new Class<?>[0])).intValue();
+                if(count<=0){schedule(1000);return;}
                 java.lang.reflect.Method item=legacy?adapter.getClass().getMethod("getItem",int.class):findResponseItem(adapter);
                 item.setAccessible(true);
                 String rawUrl=responseUrl(owner);
@@ -295,15 +310,13 @@ public final class RelatedThreads {
                 boolean watchUrl=prefs.getBoolean(AUTO_ENABLED_KEY,false)
                         &&prefs.getBoolean(AUTO_URL_KEY,false)
                         &&urlHostAllowed(prefs,source,rawUrl);
-                Object newestId=null,newestNumber=null;boolean haveNewest=false;
+                Object newestId=null,newestNumber=null;String newestType=null;boolean haveNewest=false;
                 for(int i=count-1;i>=0;i--){
                     Object response=responseModel(item.invoke(adapter,i));
                     if(response==null)continue;
                     Object id=ResponseArchiveEntry.field(response,"j");
-                    Object number=ResponseArchiveEntry.field(response,"l");
-                    if(number==null)number=ResponseArchiveEntry.field(response,"o");
-                    if(number==null)number=ResponseArchiveEntry.field(response,"p");
-                    if(!haveNewest){newestId=id;newestNumber=number;haveNewest=true;}
+                    Object number=responseNumber(response);
+                    if(!haveNewest){newestId=id;newestNumber=number;newestType=response.getClass().getName();haveNewest=true;}
                     if(!watchUrl)break;
                     if(number instanceof Number&&((Number)number).intValue()<threshold)break;
                     if(tryOpenNextThreadUrl(activity,owner,source,response,number,threshold,rawUrl)){
@@ -311,9 +324,20 @@ public final class RelatedThreads {
                         return;
                     }
                 }
-                if(!haveNewest)return;
+                if(!haveNewest){
+                    if(!diagnosticScanLogged)android.util.Log.w("Haiagaru","Next-thread list has no recognized native response rows: "+adapter.getClass().getName());
+                    schedule(1000);return;
+                }
                 boolean overflow=prefs.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)
                         &&isThreadLimitReached(source,newestId,newestNumber);
+                if(!diagnosticScanLogged){
+                    android.util.Log.i("Haiagaru","Next-thread list scan ready: adapter="+adapter.getClass().getName()
+                            +", rows="+count+", newestType="+newestType
+                            +", newestNo="+newestNumber+", sourceValid="+(source!=null)
+                            +", limit="+prefs.getBoolean(AUTO_LIMIT_SIGNAL_KEY,true)
+                            +", url="+prefs.getBoolean(AUTO_URL_KEY,false));
+                    diagnosticScanLogged=true;
+                }
                 if(overflow){
                     endDetected=true;
                     close();
@@ -324,7 +348,10 @@ public final class RelatedThreads {
                     toastTest(activity,detected+(ready?"・次スレ検索開始":"・検索停止: "+endSignalBlockReason(activity,owner,AUTO_LIMIT_SIGNAL_KEY,source)));
                     if(ready)searchFromFragment(owner,true);
                 }
-            }catch(Exception error){android.util.Log.w("Haiagaru","226 thread-end check unavailable",error);}
+            }catch(Exception error){
+                android.util.Log.w("Haiagaru","Response thread-end check unavailable",error);
+                schedule(1000);
+            }
         }
         @Override public void onViewAttachedToWindow(View view){schedule();}
         @Override public void onViewDetachedFromWindow(View view){close();}
@@ -348,11 +375,8 @@ public final class RelatedThreads {
                     ||!prefs.getBoolean(AUTO_URL_KEY,false)
                     ||((Number)number).intValue()<threshold
                     ||!urlHostAllowed(prefs,current,rawUrl))return false;
-            String body=null;
-            for(String field:new String[]{"d","h","c"}){
-                Object value=ResponseArchiveEntry.field(response,field);
-                if(value instanceof CharSequence){body=value.toString();if(!body.isEmpty())break;}
-            }
+            Object rawBody=responseBody(response);
+            String body=rawBody instanceof CharSequence?rawBody.toString():null;
             if(body==null||!body.contains("http"))return false;
             String searchable=body+" "+Html.fromHtml(body,Html.FROM_HTML_MODE_LEGACY).toString();
             Matcher matcher=Pattern.compile("https?://[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]+").matcher(searchable);
@@ -362,8 +386,22 @@ public final class RelatedThreads {
                 if(next==null||next.id<=current.id||!RelatedThreadRules.sameBoardSite(current,next))continue;
                 String key=current.board+"/"+current.id;
                 eligible.add(key);
+                android.util.Log.i("Haiagaru","Next-thread URL detected in response "+number);
                 toastTest(activity,"次スレURL検知（レス"+number+"）");
-                searchFromFragment(fragment,true);
+                WeakReference<Object> owner=new WeakReference<>(fragment);
+                IO.execute(()->{
+                    String title="";
+                    try{title=subjectTitle(fetch(current),next.id);}
+                    catch(Exception error){android.util.Log.w("Haiagaru","Next-thread URL target title unavailable",error);}
+                    final String candidateTitle=title==null||title.trim().isEmpty()?"レス内で検知した次スレURL":title;
+                    RelatedThreadRules.Row row=new RelatedThreadRules.Row(next.id,candidateTitle,100,0);
+                    activity.runOnUiThread(()->{
+                        Object currentFragment=owner.get();
+                        if(currentFragment==null||activity.isFinishing()||activity.isDestroyed()
+                                ||Haiagaru.toolbarActivity(currentFragment)!=activity)return;
+                        showAutomaticDialog(activity,currentFragment,current,candidateTitle,Collections.singletonList(row));
+                    });
+                });
                 return true;
             }
         }catch(Exception error){android.util.Log.w("Haiagaru","Threshold next-thread URL detection failed",error);}
@@ -407,23 +445,52 @@ public final class RelatedThreads {
             if(method.getParameterTypes().length!=1||method.getParameterTypes()[0]!=int.class
                     ||method.getReturnType().isPrimitive()||method.getReturnType()==Object.class)continue;
             String type=method.getReturnType().getName();
-            if(type.equals("o.BouncyCastleSocketAdapterCompanion"))return method;
+            if(isNativeResponseType(type))return method;
             for(Class<?> rowType=method.getReturnType();rowType!=null;rowType=rowType.getSuperclass())
                 for(java.lang.reflect.Field field:rowType.getDeclaredFields())
-                    if(field.getType().getName().equals("o.BouncyCastleSocketAdapterCompanion"))return method;
+                    if(isNativeResponseType(field.getType().getName()))return method;
         }
-        throw new IllegalStateException("226 response-list item accessor missing");
+        throw new IllegalStateException("Native response-list item accessor missing");
+    }
+    private static boolean isNativeResponseType(String type){
+        return "o.processAdDisplayErrorPostbackForUserError".equals(type)
+                ||"o.BouncyCastleSocketAdapterCompanion".equals(type)
+                ||"o.KeJ11".equals(type);
     }
     private static Object responseModel(Object row)throws Exception{
         if(row==null)return null;
-        if(row.getClass().getName().equals("o.BouncyCastleSocketAdapterCompanion"))return row;
+        if(isNativeResponseType(row.getClass().getName()))return row;
         for(Class<?> type=row.getClass();type!=null;type=type.getSuperclass()){
             for(java.lang.reflect.Field field:type.getDeclaredFields()){
-                if(!field.getType().getName().equals("o.BouncyCastleSocketAdapterCompanion"))continue;
+                if(!isNativeResponseType(field.getType().getName()))continue;
                 field.setAccessible(true);return field.get(row);
             }
         }
         return null;
+    }
+    private static Object firstResponseField(Object response,String... names){
+        if(response==null)return null;
+        for(String name:names)try{
+            Object value=ResponseArchiveEntry.field(response,name);
+            if(value!=null)return value;
+        }catch(ReflectiveOperationException ignored){}
+        return null;
+    }
+    private static Object responseNumber(Object response){
+        if(response==null)return null;
+        String type=response.getClass().getName();
+        if("o.processAdDisplayErrorPostbackForUserError".equals(type)||"o.KeJ11".equals(type))
+            return firstResponseField(response,"o");
+        if("o.BouncyCastleSocketAdapterCompanion".equals(type))return firstResponseField(response,"l");
+        return firstResponseField(response,"l","o","p");
+    }
+    private static Object responseBody(Object response){
+        if(response==null)return null;
+        String type=response.getClass().getName();
+        if("o.processAdDisplayErrorPostbackForUserError".equals(type))return firstResponseField(response,"c");
+        if("o.BouncyCastleSocketAdapterCompanion".equals(type))return firstResponseField(response,"d");
+        if("o.KeJ11".equals(type))return firstResponseField(response,"h");
+        return firstResponseField(response,"d","h","c");
     }
     private static boolean isThreadLimitReached(RelatedThreadRules.Source source,Object id,Object number){
         if(source==null||!(number instanceof Number))return false;
@@ -945,7 +1012,7 @@ public final class RelatedThreads {
             for(int i=count-1;i>=Math.max(0,count-16);i--){
                 Object response=responseModel(item.invoke(adapter,i));if(response==null)continue;
                 Object id=ResponseArchiveEntry.field(response,"j");
-                Object number=ResponseArchiveEntry.field(response,"l");
+                Object number=responseNumber(response);
                 if(isThreadLimitReached(source,id,number)){
                     boolean ready=recordEndSignal(fragment,AUTO_LIMIT_SIGNAL_KEY);
                     Activity activity=Haiagaru.toolbarActivity(fragment);
@@ -968,12 +1035,12 @@ public final class RelatedThreads {
             if(root==null||!root.isShown())return;
             String url=responseUrl(fragment);
             RelatedThreadRules.Source source=RelatedThreadRules.source(url);
-            if(source==null)return;
+            if(source==null){android.util.Log.w("Haiagaru","Next-thread search skipped: response URL unavailable");return;}
             if(isDatDroppedThread(fragment,source.board+"/"+source.id)
                     &&!activity.getSharedPreferences(PREFS,0).getBoolean(AUTO_SEARCH_DAT_THREADS_KEY,true))return;
-            java.lang.reflect.Field field=fragment.getClass().getDeclaredField("aa");field.setAccessible(true);
-            Object value=field.get(fragment);String title=value==null?"":value.toString();
-            if(title.trim().isEmpty())return;
+            String title=responseTitle(fragment);
+            if(title.trim().isEmpty())
+                android.util.Log.i("Haiagaru","Response title unavailable in fragment; resolving it from subject.txt");
             String key=source.board+"/"+source.id;
             if(!fromRefresh){
                 eligible.add(key);
@@ -998,9 +1065,70 @@ public final class RelatedThreads {
         }catch(Exception error){android.util.Log.w("Haiagaru","DAT-drop next-thread context unavailable",error);}
     }
     private static String responseUrl(Object fragment)throws Exception{
-        Object model=fragment.getClass().getField("E").get(fragment);if(model==null)return null;
+        if(fragment==null)return null;
+        Bundle args=(Bundle)fragment.getClass().getMethod("getArguments").invoke(fragment);
+        String fromArgs=args==null?null:args.getString("relUrl");
+        if(RelatedThreadRules.source(fromArgs)!=null)return fromArgs;
         String method=ArchiveOrigins.nativeUrlMethod();if(method.isEmpty())return null;
-        return (String)model.getClass().getMethod(method).invoke(model);
+        try{
+            java.lang.reflect.Field field=fragment.getClass().getField("E");
+            String value=nativeUrl(field.get(fragment),method);
+            if(value!=null)return value;
+        }catch(ReflectiveOperationException ignored){}
+        for(Class<?> type=fragment.getClass();type!=null;type=type.getSuperclass()){
+            for(java.lang.reflect.Field field:type.getDeclaredFields())try{
+                if(java.lang.reflect.Modifier.isStatic(field.getModifiers())||field.getType().isPrimitive())continue;
+                field.setAccessible(true);
+                String value=nativeUrl(field.get(fragment),method);
+                if(value!=null)return value;
+            }catch(ReflectiveOperationException|RuntimeException ignored){}
+        }
+        return null;
+    }
+    private static String nativeUrl(Object model,String method){
+        if(model==null)return null;
+        try{
+            java.lang.reflect.Method getter=model.getClass().getMethod(method);
+            Object value=getter.invoke(model);
+            return value instanceof String&&RelatedThreadRules.source((String)value)!=null?(String)value:null;
+        }catch(ReflectiveOperationException|RuntimeException ignored){return null;}
+    }
+    private static String responseTitle(Object fragment)throws Exception{
+        String nativeTitle=DisplayNames.nativeThreadTitle(fragment);
+        if(nativeTitle!=null&&!nativeTitle.trim().isEmpty())return nativeTitle;
+        for(Class<?> type=fragment.getClass();type!=null;type=type.getSuperclass())try{
+            java.lang.reflect.Field field=type.getDeclaredField("aa");field.setAccessible(true);
+            Object value=field.get(fragment);
+            if(value instanceof CharSequence&&!value.toString().trim().isEmpty())return value.toString();
+        }catch(ReflectiveOperationException ignored){}
+        Bundle args=(Bundle)fragment.getClass().getMethod("getArguments").invoke(fragment);
+        if(args!=null)for(String key:new String[]{Intent.EXTRA_SUBJECT,"subject","title","threadTitle"}){
+            String value=args.getString(key);
+            if(value!=null&&!value.trim().isEmpty())return value;
+        }
+        String subjectMethod=PatrolErrorDetails.subjectMethod();
+        if(subjectMethod!=null&&!subjectMethod.isEmpty())for(Class<?> type=fragment.getClass();type!=null;type=type.getSuperclass())
+            for(java.lang.reflect.Field field:type.getDeclaredFields())try{
+                if(java.lang.reflect.Modifier.isStatic(field.getModifiers()))continue;
+                field.setAccessible(true);Object model=field.get(fragment);
+                if(model==null||!model.getClass().getName().equals("jp.syoboi.a2chMate.client.BBSUrlInfo"))continue;
+                java.lang.reflect.Method getter=model.getClass().getDeclaredMethod(subjectMethod);getter.setAccessible(true);
+                Object value=getter.invoke(model);
+                if(value instanceof CharSequence&&!value.toString().trim().isEmpty())return value.toString();
+            }catch(ReflectiveOperationException|RuntimeException ignored){}
+        return "";
+    }
+
+    private static String subjectTitle(String subject,long threadId){
+        if(subject==null||threadId<=0)return "";
+        Pattern row=Pattern.compile("^("+Pattern.quote(Long.toString(threadId))+")(?:\\.dat<>|\\.cgi,)(.*?)(?: \\(\\d{1,7}\\))?$");
+        for(String line:subject.split("\\r?\\n")){
+            Matcher match=row.matcher(line);
+            if(!match.matches())continue;
+            String title=Html.fromHtml(match.group(2),Html.FROM_HTML_MODE_LEGACY).toString().trim();
+            if(!title.isEmpty())return title;
+        }
+        return "";
     }
 
     // 自動検索
@@ -1009,7 +1137,14 @@ public final class RelatedThreads {
         try{
             if(!automaticAllowed(activity,fragment,source,key)){handled.remove(key);return;}
             String subject=fetch(source);
-            List<RelatedThreadRules.Row> rows=RelatedThreadRules.automaticCandidates(subject,title,source.id);
+            String searchTitle=title;
+            if(searchTitle==null||searchTitle.trim().isEmpty())searchTitle=subjectTitle(subject,source.id);
+            if(searchTitle==null||searchTitle.trim().isEmpty())
+                throw new IOException("Current thread title missing from subject.txt");
+            final String resolvedTitle=searchTitle;
+            android.util.Log.i("Haiagaru","Next-thread candidate search started with resolved title");
+            List<RelatedThreadRules.Row> rows=RelatedThreadRules.automaticCandidates(subject,resolvedTitle,source.id);
+            android.util.Log.i("Haiagaru","Next-thread candidate count="+rows.size());
             if(rows.isEmpty()){
                 activity.runOnUiThread(()->{
                     Object current=owner.get();
@@ -1022,7 +1157,7 @@ public final class RelatedThreads {
                         }
                         RelatedThreadRules.Source currentSource=RelatedThreadRules.source(responseUrl(current));
                         if(!automaticAllowed(activity,current,currentSource,key)){handled.remove(key);return;}
-                        if(startNativeNextThreadSearch(activity,current,title)){
+                        if(startNativeNextThreadSearch(activity,current,resolvedTitle)){
                             Toast.makeText(activity,"次スレ候補は0件でした。ChMate標準の次スレ検索を開始しました",Toast.LENGTH_LONG).show();
                             return;
                         }
@@ -1043,7 +1178,7 @@ public final class RelatedThreads {
                     if(currentSource==null||source.id!=currentSource.id||!source.board.equals(currentSource.board)){handled.remove(key);return;}
                     if(!automaticAllowed(activity,current,currentSource,key)){handled.remove(key);return;}
                 }catch(Exception ignored){handled.remove(key);return;}
-                showAutomaticDialog(activity,current,source,title,rows);
+                showAutomaticDialog(activity,current,source,resolvedTitle,rows);
             });
         }catch(Exception error){
             android.util.Log.w("Haiagaru","DAT-drop next-thread search failed; trying native search",error);
@@ -1070,16 +1205,35 @@ public final class RelatedThreads {
         Class<?> fragmentType=loader.loadClass("androidx.fragment.app.Fragment");
         if(!fragmentType.isInstance(fragment))return false;
         String url=responseUrl(fragment);if(url==null||url.isEmpty())return false;
+        Bundle args=new Bundle();
+        args.putString(Intent.EXTRA_SUBJECT,title);
+        args.putInt("actMode",1);
+        args.putString("relUrl",url);
+        args.putBoolean(EXTRA_NATIVE_FALLBACK,true);
+        try{
+            Class<?> legacySearch=loader.loadClass("o.r8lambdaGCnF6WpW_bFarRe7yCX2B6KzQ");
+            java.lang.reflect.Constructor<?> constructor=legacySearch.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            Object searchFragment=constructor.newInstance();
+            legacySearch.getMethod("setArguments",Bundle.class).invoke(searchFragment,args);
+            int containerId=((Number)fragmentType.getMethod("getId").invoke(fragment)).intValue();
+            if(containerId==0)return false;
+            Object manager=fragmentType.getMethod("getParentFragmentManager").invoke(fragment);
+            Object transaction=manager.getClass().getMethod("beginTransaction").invoke(manager);
+            transaction.getClass().getMethod("replace",int.class,fragmentType).invoke(transaction,containerId,searchFragment);
+            transaction.getClass().getMethod("addToBackStack",String.class).invoke(transaction,new Object[]{null});
+            transaction.getClass().getMethod("commit").invoke(transaction);
+            android.util.Log.i("Haiagaru","Started native ChMate 191 next-thread search fragment");
+            return true;
+        }catch(ClassNotFoundException missingLegacySearch){
+            // Newer ChMate versions use their native navigation helper below.
+        }
         Class<?> modeType=loader.loadClass("o.getAdChoicesView");
         java.lang.reflect.Field modeField=modeType.getDeclaredField("d");modeField.setAccessible(true);
         Object mode=modeField.get(null);if(mode==null)return false;
         java.lang.reflect.Field valueField=modeType.getDeclaredField("value");valueField.setAccessible(true);
         int modeValue=((Number)valueField.get(mode)).intValue();
-        Bundle args=new Bundle();
-        args.putString(Intent.EXTRA_SUBJECT,title);
         args.putInt("actMode",modeValue);
-        args.putString("relUrl",url);
-        args.putBoolean(EXTRA_NATIVE_FALLBACK,true);
         Class<?> entry=loader.loadClass("jp.syoboi.a2chMate.RoidonApp$RemoteActionCompatParcelizer");
         java.lang.reflect.Method search=entry.getDeclaredMethod("e",Activity.class,fragmentType,int.class,String.class,Bundle.class);
         search.setAccessible(true);search.invoke(null,activity,fragment,0,url,args);return true;
