@@ -155,7 +155,9 @@ public final class BackgroundPostingUi {
         if (binding == null || binding.mode != 2) return null;
         boolean success = isSuccessfulPostResult(result, binding.version);
         boolean nativeError = isError(result, binding.version);
-        if (!(binding.hidden && success) && !(binding.failed && nativeError)) return null;
+        boolean cookieConfirmation = binding.failed && isSuccessfulPostResult(result, binding.version)
+                && isCookieConfirmationResult(result, binding.version);
+        if (!(binding.hidden && success) && !(binding.failed && nativeError) && !cookieConfirmation) return null;
         Activity editor = binding.editor.get();
         if (editor == null || editor.isDestroyed()) return null;
         android.util.Log.i(TAG, "Using retained background editor Activity for native post-success bookkeeping");
@@ -176,6 +178,8 @@ public final class BackgroundPostingUi {
 
     public static void nativeFinishActivity(Activity activity) {
         if (activity != null && !activity.isDestroyed() && !activity.isFinishing()) activity.finish();
+    }
+
     public static boolean consumePostReloadCancellation(Object reader) {
         Long deadline = POST_CANCEL_NOTICE.remove(reader);
         return deadline != null && android.os.SystemClock.uptimeMillis() <= deadline;
@@ -219,12 +223,18 @@ public final class BackgroundPostingUi {
         return message.equals(editor.getString(resource)) ? null : message;
     }
 
-    public static void nativePosted(Object callback) {
+    public static void nativePosted(Object callback, Object result) {
         Object fragment = findFragment(callback, 0);
         Binding binding = BINDINGS.get(fragment);
         if (binding == null) {
             android.util.Log.w(TAG, "Post success callback had no editor binding: "
                     + (callback == null ? "null" : callback.getClass().getName()));
+            return;
+        }
+        if (binding.mode == 2 && binding.thread != null && (!isSuccessfulPostResult(result, binding.version)
+                || isCookieConfirmationResult(result, binding.version))) {
+            android.util.Log.i(TAG, "Setting-2 success tail ignored: no posted response number");
+            PendingOwnPostMarks.discard(binding.editor.get(), binding.postTarget, binding.submittedBody);
             return;
         }
         final boolean wasHidden;
@@ -239,21 +249,11 @@ public final class BackgroundPostingUi {
         if (Looper.myLooper() == Looper.getMainLooper()) rememberPostReload(binding);
         else MAIN.post(() -> rememberPostReload(binding));
         clearStatusToast(binding.parent.get());
-        long finalRefreshDelayMs = 0;
+        final long finalRefreshDelayMs = binding.mode == 2 ? binding.reloadDelayMs : 0;
         if (binding.mode == 2 && binding.thread != null) {
             PendingOwnPostMarks.confirm(binding.editor.get(), binding.postTarget, binding.submittedBody);
-            // Do not let a refresh scheduled before POST success precede native history
-            // persistence. Reuse its due time; if it already ran, refresh immediately.
-            Object reader = binding.reader.get();
-            if (binding.refreshScheduled || binding.refreshDispatched) {
-                if (reader != null) POST_REFRESH.remove(reader);
-                synchronized (binding) {
-                    finalRefreshDelayMs = Math.max(0, binding.refreshDueAtMs - android.os.SystemClock.uptimeMillis());
-                    binding.refreshScheduled = false;
-                    binding.refreshDispatched = false;
-                }
-            }
         }
+        // This runs only after ChMate's native success bookkeeping callback.
         clearSubmittedEdgeDraft(binding);
         if (binding.thread == null || !(binding.hidden || binding.refreshOnSuccess)) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -265,6 +265,11 @@ public final class BackgroundPostingUi {
             openNextEditor(binding);
             queueReaderRefresh(binding, finalRefreshDelayMs);
         }
+    }
+
+    /** Compatibility entry point for existing diagnostics and non-setting-2 callers. */
+    public static void nativePosted(Object callback) {
+        nativePosted(callback, null);
     }
 
     private static void queueReaderRefresh(Binding binding) {
@@ -474,9 +479,13 @@ public final class BackgroundPostingUi {
             Activity editor = binding.editor.get();
             Object fragment = binding.fragment.get();
             Activity parent = binding.parent.get();
-            if (editor == null || fragment == null || editor.isFinishing() || editor.isDestroyed()) return;
+            if (editor == null || fragment == null || editor.isFinishing() || editor.isDestroyed()) {
+                cancelPendingAttempt(binding);
+                return;
+            }
             if (!modeEnabled(editor, binding.mode) || !validParent(editor, parent)) {
                 synchronized (binding) { binding.waiting = false; }
+                cancelPendingAttempt(binding);
                 return;
             }
             int taskSlot = observeNewTask(fragment, binding);
@@ -504,10 +513,6 @@ public final class BackgroundPostingUi {
                     moved = binding.hidden = moveTo(editor, parent);
                     binding.waiting = false;
                 }
-                if (moved && binding.mode == 2) {
-                    clearSubmittedDraft(binding);
-                    queueReaderRefresh(binding, binding.reloadDelayMs);
-                }
                 if (moved) {
                     String[] names = taskNames(binding.version);
                     android.util.Log.i(TAG, "Native post task stable in " + names[taskSlot]
@@ -518,6 +523,7 @@ public final class BackgroundPostingUi {
             }
             if (elapsedMs >= 1200) {
                 synchronized (binding) { binding.waiting = false; }
+                cancelPendingAttempt(binding);
                 android.util.Log.i(TAG, "No native post task detected; keeping editor visible for "
                         + binding.version + " board=" + (isEdgeThread(binding.postTarget) ? "edge" : "other"));
                 return; // Validation or a board-specific path that was not recognized: keep the editor visible.
@@ -544,6 +550,13 @@ public final class BackgroundPostingUi {
         binding.candidateTaskSlot = -1;
         binding.candidateTaskStablePolls = 0;
         return -1;
+    }
+
+    private static void cancelPendingAttempt(Binding binding) {
+        if (binding.mode != 2) return;
+        Activity context = binding.editor.get();
+        if (context == null) context = binding.parent.get();
+        PendingOwnPostMarks.discard(context, binding.postTarget, binding.submittedBody);
     }
 
     private static String[] taskNames(String version) {
@@ -682,6 +695,14 @@ public final class BackgroundPostingUi {
                     + (callback == null ? "null" : callback.getClass().getName())
                     + ", result=" + (result == null ? "null" : result.getClass().getName())
                     + ", error=" + errorResult);
+            if (binding.mode == 2 && binding.thread != null
+                    && isSuccessfulPostResult(result, binding.version)
+                    && isCookieConfirmationResult(result, binding.version)) {
+                // ChMate also uses its success wrapper for cookie confirmation.
+                // Bring the editor back before its lifecycle-bound prompt is shown.
+                beforeCookiePrompt(fragment);
+                return;
+            }
             if (binding.mode == 2 && isSuccessfulPostResult(result, binding.version)) {
                 // Do not mark success or refresh here. The original callback below
                 // runs ChMate's history and own-post persistence before nativePosted.
@@ -875,6 +896,23 @@ public final class BackgroundPostingUi {
         }
     }
 
+    private static boolean isCookieConfirmationResult(Object result, String version) {
+        return postedResponseNumber(result, version) == 0;
+    }
+
+    /** -1 means this ChMate result version did not expose a readable response number. */
+    private static int postedResponseNumber(Object result, String version) {
+        if (result == null) return -1;
+        try {
+            String field = version.contains("242") ? "d" : "c";
+            Object value = NativeFields.find(result.getClass(), field).get(result);
+            return value instanceof Number ? ((Number) value).intValue() : -1;
+        } catch (Throwable unavailable) {
+            android.util.Log.w(TAG, "Could not classify posted response number for " + version, unavailable);
+            return -1;
+        }
+    }
+
     static boolean blockEditorWhileSending(Activity parent, Object reader) {
         if (parent == null) return false;
         synchronized (BINDINGS) {
@@ -1017,21 +1055,6 @@ public final class BackgroundPostingUi {
         if (mode == 3) return enabledV3(activity);
         if (mode == 2) return enabledV2(activity);
         return mode == 1 && enabled(activity);
-    }
-
-    /** Clear the submitted text once the native send task is stable, retaining it for errors. */
-    private static void clearSubmittedDraft(Binding binding) {
-        EditText body = binding.body.get();
-        String submitted = binding.submittedBody;
-        if (body == null || submitted == null) return;
-        Runnable clear = () -> {
-            if (submitted.contentEquals(body.getText())) {
-                body.setText("");
-                body.setSelection(0);
-                persistDraft(binding);
-            }
-        };
-        if (Looper.myLooper() == Looper.getMainLooper()) clear.run(); else MAIN.post(clear);
     }
 
     private static void restoreSubmittedDraft(Binding binding) {

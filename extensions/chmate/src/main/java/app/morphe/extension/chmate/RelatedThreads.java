@@ -362,7 +362,7 @@ public final class RelatedThreads {
                 if(next==null||next.id<=current.id||!RelatedThreadRules.sameBoardSite(current,next))continue;
                 String key=current.board+"/"+current.id;
                 eligible.add(key);
-                toastTest(activity,"次スレURL検知（レス"+number+"）・次スレ検索開始");
+                toastTest(activity,"次スレURL検知（レス"+number+"）");
                 searchFromFragment(fragment,true);
                 return true;
             }

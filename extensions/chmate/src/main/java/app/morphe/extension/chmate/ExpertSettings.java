@@ -152,7 +152,7 @@ final class ExpertSettings {
         backgroundPostingV2.setChecked(prefs.getBoolean(BACKGROUND_POSTING_V2, false));
         options.addView(backgroundPostingV2);
         android.widget.TextView backgroundPostingHelpV2 = new android.widget.TextView(activity);
-        backgroundPostingHelpV2.setText("1の修正版です。5ch・PINK・したらば・エッヂでは送信タスク開始後に投稿画面を背面にし、入力欄を消して元の画面へ戻ります。Cookie確認や送信エラー時は投稿画面を再表示し、失敗時は送信本文を復元します。投稿成功後は元のスレを更新します。それ以外の掲示板では通常どおり投稿します。投稿直後のリロードでは自分の書き込みマークがすぐには付きませんが、本文を予約し、次のスレ更新で一致するレスにマークします。");
+        backgroundPostingHelpV2.setText("1の修正版です。5ch・PINK・したらば・エッヂでは送信タスク開始後に投稿画面を背面にします。送信本文はChMateの投稿成功処理が下書き・自分マーク・書込履歴へ反映するまで消しません。成功処理の完了後、指定秒数で元のスレを更新し、必要な場合は本文が一致するレスへ自分マークを補います。Cookie確認・送信エラー時は投稿画面を再表示します。それ以外の掲示板では通常どおり投稿します。");
         options.addView(backgroundPostingHelpV2);
         new LiveSettings(prefs, () -> {}).toggle(backgroundPostingV2, BACKGROUND_POSTING_V2);
         android.widget.TextView reloadDelayLabel = new android.widget.TextView(activity);

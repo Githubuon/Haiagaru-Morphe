@@ -146,6 +146,14 @@ final class PendingOwnPostMarks {
     }
 
     private static void writeFlags(Object index, int number, int flags, String version) throws Exception {
+        if (version.contains("226")) {
+            Method method = index.getClass().getMethod("d", int[].class, int.class, int.class);
+            method.setAccessible(true);
+            method.invoke(index, new int[]{number}, 1, flags & 1);
+            if ((readFlags(index, number, version) & 1) != (flags & 1))
+                throw new IllegalStateException("ChMate own-post flag did not stick");
+            return;
+        }
         if (version.contains("191") || version.contains("242")) {
             Method method = index.getClass().getMethod("e", int[].class, int.class, int.class);
             method.setAccessible(true);
